@@ -73,6 +73,30 @@ function keepUnminimized(win) {
 }
 
 /**
+ * A card or board window is only ever closed by the app itself.
+ *
+ * Our own close paths (the card's ×, the tray, mode switches) all destroy()
+ * the window, which never emits 'close'. So a 'close' event comes from outside:
+ * most often "Close window" on the taskbar button an alert flash gives a card
+ * for a while, or Alt+F4. Letting it through would take the card off screen
+ * while the store still lists it -- gone now, back at the next launch. The user
+ * was dismissing the alert, so treat it as that and keep the card.
+ *
+ * Quitting still closes everything, and so does Windows ending the session.
+ */
+function refuseOutsideClose(win) {
+  win.on('session-end', () => {
+    state.quitting = true;
+  });
+  win.on('close', (event) => {
+    if (state.quitting) return;
+    event.preventDefault();
+    console.log('[visibility] a close request from outside was turned into dismissing the alert');
+    stopFlash(win);
+  });
+}
+
+/**
  * Diagnostic trail for "the card vanished": which of the ways a window can
  * leave the screen actually happened, in order. Off unless asked for.
  */
@@ -292,6 +316,7 @@ function createCardWindow(card) {
 
   win.setMenu(null);
   keepUnminimized(win);
+  refuseOutsideClose(win);
   traceWindow(win, `card ${card.symbol}`);
   keepOnTopWhenActivated(win);
   if (card.alwaysOnTop !== false) win.setAlwaysOnTop(true, 'floating');
@@ -458,6 +483,7 @@ function createBoardWindow() {
 
   win.setMenu(null);
   keepUnminimized(win);
+  refuseOutsideClose(win);
   keepOnTopWhenActivated(win);
   win.setAlwaysOnTop(board.alwaysOnTop, board.alwaysOnTop ? 'floating' : 'normal');
   win.loadURL(url('board.html'));
