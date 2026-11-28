@@ -143,3 +143,18 @@ It was measured against a Telegram bot's table of Coinglass's "Model 2, 7d" BTC 
 So the difference was the closing rule, not the leverage. Fitting the tiers gained little and would only fit one day, so they were left as they are. Counting no closings overstates what is really open, since positions closed by hand stay in, but it is the map most traders see, which is what matters when judging a reaction at its levels.
 
 Bybit pages its 5m klines 1,000 at a time, newest first within the range asked, and its open interest 200 at a time behind a cursor. OKX pages both 100 at a time, newest first; its open-interest history stops at about five days and sends no CORS header, so the main process fetches that one endpoint for the hub (`hub:okx-oi`, a fixed URL with a validated instrument). A week from the three venues takes about 8 seconds the first time, then only what is new every five minutes.
+
+## Checklist
+
+`renderer/checklist.js` reads ten conditions from five-minute data and calls each bullish, neutral, bearish or n/a; `checklist-view.js` draws them, and `CardView.loadChecklist` gathers the inputs every minute. Every threshold is in `RULES`, and each row's tooltip is written from it.
+
+The conditions are the reads that held up in the user's prediction log (a month of written calls checked against what happened 24 hours later), plus the user's own liquidation rule:
+
+- **Spot not following a rise** was the most reliable call in the log: rallies bought on the perpetual with flat spot gave back four times out of four. So spot buying or selling decides the row, and a perpetual-only rise is bearish.
+- **The crowd buying alone** preceded further falls twice, so the crowd's long share is read against its own 30 days (hourly), contrarian at the extremes.
+- **The US open** caused three of the five wrong calls; the session row warns from 21:00 Taipei on weekdays. **Thursday (UTC)** was the one weekday weak in eight of ten years for both BTC and ETH, and weaker with high funding; the other weekday effects did not survive splitting by year, so they are left out.
+- **Liquidation pools**: price reaching a named pool and not accelerating (volume, OI falling, closing through) is read as a reversal warning, accelerating as fuel. A pool is wiped from the map once reached, so the panel remembers pools from when they were named (90 minutes).
+
+Opening and closing are read the way the position read is (taker side × ΔOI sign), summed in dollars of ΔOI over six bars; covering and long closing count as neutral, since they say a move is being closed rather than built. Coinbase's premium is taken per closed minute against Binance spot's close of the same minute: against a 5m close the two prices can be minutes apart, which is more than the thresholds. A spot card reads its perpetual counterpart's derivatives data.
+
+The counts are not a score: the conditions overlap (a flush moves the flow row too) and were not fitted together. They are a list to check, which is what they are labelled as on screen.

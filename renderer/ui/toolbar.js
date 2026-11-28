@@ -74,6 +74,9 @@ const ICONS = {
   // Bars either side of a zero line: a premium, above or below.
   cb: '<path d="M1.5 7h11" stroke-width="0.8" stroke-dasharray="1.5 1.5"/>'
     + '<path d="M3 6.4V4.2M5.6 6.4V2.4M8.4 7.6v2.4M11 6.4V5" stroke-width="1.7"/>',
+  // A list with ticks: the condition checklist.
+  check: '<path d="M1.8 3.5l1.2 1.2 2-2.2"/><path d="M7 3.5h5.5"/><path d="M1.8 7.5l1.2 1.2 2-2.2"/><path d="M7 7.5h5.5"/>'
+    + '<path d="M2.2 11.5h2.4"/><path d="M7 11.5h5.5"/>',
   cvd: '<path d="M1.5 8h11" stroke-width="0.8" stroke-dasharray="1.5 1.5"/>'
     + '<path d="M1.5 10.5h2v-2h2v-3h2v-2h2v3h2v-1.5h1.5" stroke-width="1.2"/>',
   // Two lines either side of the dotted 1.0 where longs and shorts balance.
@@ -297,6 +300,12 @@ export const TOOLS = [
       { value: 'sens:10', group: 'sens', label: t('10 倍') },
       { value: 'sens:20', group: 'sens', label: t('20 倍') },
     ],
+  },
+  {
+    id: 'check',
+    label: t('條件檢查'),
+    hint: t('條件檢查：清算區反應、開平倉、現貨、Coinbase 溢價、散戶和大戶、爆量、資金費率、時段、趨勢，各自看漲、中性或看跌（5 分 K）。不是買賣訊號'),
+    toggle: true,
   },
   { id: 'macd', label: 'MACD', hint: t('MACD 副圖 (12, 26, 9)：快慢線與柱狀圖，即時更新'), toggle: true },
   {

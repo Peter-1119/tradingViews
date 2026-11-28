@@ -22,6 +22,8 @@ import { lsPeriodFor, bucketLongShort, mergeSamples, crowdContext, bucketContext
 import { oiPoints, bucketOI, historyRecords, onHistoryGrid, OI_MAX_GAP_SEC, OI_HISTORY_STEP_SEC } from './open-interest.js';
 import { WINDOWS as POSITION_WINDOWS } from './position.js';
 import { buildLiquidationMap, buildCombinedMap } from './liquidation-map.js';
+import { evaluate as evaluateChecklist } from './checklist.js';
+import { ChecklistPanel } from './checklist-view.js';
 import { granularityFor, usdtGranularity, flowStepFor, premiumPerBar, cvdPerBar } from './coinbase.js';
 import { periodStart, periodLevels, updateCurrentExtremes, barsIntervalFor } from './sessions.js';
 import {
@@ -124,6 +126,10 @@ const LIQ_MAX_SEC = 45 * 24 * 3600;
 const LIQ_MAP_HISTORY_MS = 30 * 24 * 3600 * 1000;
 /** The all-venues model's window: Coinglass's 7-day heatmap. */
 const LIQ_MAP_CG_MS = 7 * 24 * 3600 * 1000;
+/** The checklist reads five-minute bars, refreshed this often. */
+const CHECK_REFRESH_MS = 60 * 1000;
+/** The crowd's 30 days (hourly) change slowly: fetched again this often. */
+const CHECK_CROWD_MS = 15 * 60 * 1000;
 const LIQ_MAP_REFRESH_MS = 5 * 60 * 1000;
 /** Coinbase's candle is in a few seconds after its minute closes. */
 const CB_REFRESH_LAG_MS = 4000;
@@ -394,6 +400,15 @@ export class CardView {
     this.noticeEl = el('div.card__notice', { hidden: true });
     this.chartEl.append(this.fundingEl, this.noticeEl);
 
+    // The condition checklist, under the funding readout (checklist.js).
+    this.checklist = new ChecklistPanel();
+    this.checkSeq = 0;
+    this.checkTimer = null;
+    /** Liquidation pools named while the checklist was on: [{side, price, t}]. */
+    this.checkLevels = [];
+    this.checkCache = { key: '', crowd: null, crowdAt: 0, cb: undefined };
+    this.chartEl.append(this.checklist.root);
+
     // Where price sits in its 4H / 24H / 72H volume distribution. Watchlist
     // symbols only: those are the ones the hub monitors. Always visible, unlike
     // the rest of the chrome -- it is the thing to glance at before an entry.
@@ -654,6 +669,10 @@ export class CardView {
     }
     if (id === 'macd') {
       this.onPatch({ showMacd: !this.card.showMacd });
+      return;
+    }
+    if (id === 'check') {
+      this.onPatch({ showChecklist: !this.card.showChecklist });
       return;
     }
     if (id === 'cvd') {
@@ -1460,6 +1479,134 @@ export class CardView {
     }
   }
 
+  /* ------------------------------------------------------------ checklist */
+
+  /**
+   * The condition checklist (checklist.js) on five-minute bars, whatever the
+   * card's interval: the perpetual's bars and OI, its spot counterpart's
+   * bars, the crowd's and top traders' ratios, funding, Coinbase's premium,
+   * 1h and 4h closes, and the liquidation pools the map has named. Every
+   * input may fail on its own; its row then reads n/a.
+   */
+  async loadChecklist() {
+    const seq = ++this.checkSeq;
+    clearTimeout(this.checkTimer);
+    this.checkTimer = null;
+    const on = this.card.showChecklist === true;
+    this.checklist.show(on);
+    if (!on || !this.chart) return;
+    const { market, symbol } = this.card;
+    const key = `${market}:${symbol}`;
+    if (this.checkCache.key !== key) {
+      this.checkCache = { key, crowd: null, crowdAt: 0, cb: undefined };
+      this.checkLevels = [];
+      this.checklist.message(t('條件檢查計算中…'));
+    }
+    const cache = this.checkCache;
+    try {
+      const [perpSymbol, spotSymbol] = await Promise.all([
+        market === 'perp' ? symbol : this.feed.counterpart(symbol, 'perp').catch(() => null),
+        market === 'spot' ? symbol : this.feed.counterpart(symbol, 'spot').catch(() => null),
+      ]);
+      if (seq !== this.checkSeq || this.destroyed) return;
+      if (!perpSymbol) {
+        this.checklist.message(t('沒有對應的永續合約'));
+        return;
+      }
+      const perp = this.feedFor('perp');
+      const now = Date.now();
+      const nowSec = Math.floor(now / 1000);
+      const closed = (rows, step) => (rows || []).filter((b) => b.time + step <= nowSec);
+      const soft = (p) => Promise.resolve(p).catch(() => null);
+      const crowdStale = !cache.crowd || now - cache.crowdAt > CHECK_CROWD_MS;
+      const cbProduct = this.checkProduct(spotSymbol || perpSymbol);
+      const [bars, oiRows, spot, spot1m, h1, h4, crowd, ls5, funding, cb, usdt] = await Promise.all([
+        soft(perp.getRange(perpSymbol, '5m', now - 24 * 3600 * 1000, now)),
+        soft(perp.getOpenInterestHist(perpSymbol, '5m', now - 24 * 3600 * 1000 - 300_000, now)),
+        spotSymbol ? soft(this.feedFor('spot').getRange(spotSymbol, '5m', now - 2 * 3600 * 1000, now)) : null,
+        spotSymbol && cbProduct ? soft(this.feedFor('spot').getRange(spotSymbol, '1m', now - 30 * 60 * 1000, now)) : null,
+        soft(perp.getRange(perpSymbol, '1h', now - 30 * 3600 * 1000, now)),
+        soft(perp.getRange(perpSymbol, '4h', now - 100 * 3600 * 1000, now)),
+        crowdStale ? soft(perp.getLongShortHist(perpSymbol, '1h', now - 30 * 24 * 3600 * 1000, now)) : cache.crowd,
+        soft(perp.getLongShortHist(perpSymbol, '5m', now - 5 * 3600 * 1000, now)),
+        soft(perp.getFunding(perpSymbol)),
+        cbProduct ? soft(this.feed.coinbaseCandles(cbProduct.product, 60, nowSec - 30 * 60, nowSec)) : null,
+        cbProduct && cbProduct.quote === 'USDT' ? soft(this.feed.coinbaseCandles('USDT-USD', 60, nowSec - 30 * 60, nowSec)) : null,
+      ]);
+      if (seq !== this.checkSeq || this.destroyed || !this.chart) return;
+      if (crowdStale && crowd) {
+        cache.crowd = crowd;
+        cache.crowdAt = now;
+      }
+      if (cbProduct && cb === null) cache.cb = null; // none on Coinbase: stop asking
+      const b5 = closed(bars, 300);
+      if (!b5.length) {
+        this.checklist.message(t('條件檢查載入失敗'));
+        return;
+      }
+      const oi = new Map((oiRows || []).map((r) => [Math.round(r.time / 1000), r.value]));
+      const s5 = closed(spot, 300);
+      const livePrice = (bars && bars.length ? bars[bars.length - 1].close : b5[b5.length - 1].close) || 0;
+      // Coinbase's premium per closed minute, against Binance spot's close of
+      // the same minute (a 5m close could be minutes apart, and the
+      // thresholds are a few hundredths of a percent).
+      const premium = [];
+      if (cb && cb.length && spot1m && spot1m.length) {
+        const spotClose = new Map(closed(spot1m, 60).map((b) => [b.time, b.close]));
+        const usdtAt = new Map((usdt || []).map((c) => [c.time, c.close]));
+        let u = usdt && usdt.length ? usdt[0].close : 1;
+        for (const c of cb) {
+          if (usdtAt.has(c.time)) u = usdtAt.get(c.time);
+          const bin = spotClose.get(c.time);
+          if (bin > 0 && u > 0 && c.time + 60 <= nowSec) premium.push(((c.close * cbProduct.factor) / (bin * u) - 1) * 100);
+        }
+      }
+      // Pools named now, remembered: price reaching one wipes it from the map.
+      const map = this.chart.liqs && this.chart.liqs.map;
+      if (map && this.liqMapOn()) {
+        const { above, below } = map.clusters(livePrice);
+        for (const [c, side] of [[above, 'short'], [below, 'long']]) {
+          if (!c) continue;
+          const known = this.checkLevels.find((l) => l.side === side && Math.abs(l.price / c.price - 1) < 0.002);
+          if (!known) this.checkLevels.unshift({ side, price: c.price, t: now });
+        }
+      }
+      this.checkLevels = this.checkLevels.filter((l) => now - l.t <= 90 * 60 * 1000).slice(0, 12);
+      const result = evaluateChecklist({
+        now,
+        price: livePrice,
+        bars: b5,
+        oi,
+        spot: s5,
+        premium,
+        crowd: (cache.crowd || []).map((r) => r.accounts),
+        crowdNow: ls5 && ls5.length ? ls5[ls5.length - 1].accounts : NaN,
+        top: ls5 || [],
+        funding,
+        h1: closed(h1, 3600),
+        h4: closed(h4, 4 * 3600),
+        levels: this.liqMapOn() ? this.checkLevels : [],
+      });
+      const stamp = new Date(now).toTimeString().slice(0, 5);
+      this.checklist.render(result, stamp);
+    } catch (err) {
+      if (seq !== this.checkSeq || this.destroyed) return;
+      console.error('[card] checklist failed', err);
+      this.checklist.message(t('條件檢查載入失敗'));
+    }
+    if (seq === this.checkSeq && !this.destroyed && this.card.showChecklist === true) {
+      this.checkTimer = setTimeout(() => this.loadChecklist(), CHECK_REFRESH_MS);
+    }
+  }
+
+  /** Coinbase's dollar pair for a Binance symbol, or null (also once known to be missing). */
+  checkProduct(symbol) {
+    if (this.checkCache.cb === null) return null;
+    const m = /^(1(?:0{3})+)?([A-Z0-9]+?)(USDT|USDC|FDUSD)$/.exec(String(symbol || '').toUpperCase());
+    if (!m) return null;
+    return { product: `${m[2]}-USD`, factor: m[1] ? Number(m[1]) : 1, quote: m[3] };
+  }
+
   /* ------------------------------------------------------------- coinbase */
 
   cbOn() {
@@ -1672,6 +1819,7 @@ export class CardView {
     this.toolbar.setMenuValue('rsi', this.card.showRsi ? 'on' : 'off');
     this.toolbar.setMenuValue('rsi', `len:${this.card.rsiPeriod || '14'}`, 'len');
     this.toolbar.setToggled('macd', this.card.showMacd);
+    this.toolbar.setToggled('check', this.card.showChecklist === true);
     this.toolbar.setMenuValue('cvd', this.card.showCvd ? 'on' : 'off');
     this.toolbar.setMenuValue('cvd', `anchor:${this.card.cvdAnchor || 'none'}`, 'anchor');
     this.toolbar.setMenuValue('flow', this.card.flow || 'off');
@@ -3276,6 +3424,7 @@ export class CardView {
     this.destroyed = true;
     this.loadSeq += 1; // invalidate any in-flight load
     clearTimeout(this.liqMapTimer);
+    clearTimeout(this.checkTimer);
     clearTimeout(this.cbTimer);
     if (this.offStatus) this.offStatus.forEach((off) => off());
     clearInterval(this.fundingTimer);
@@ -3413,6 +3562,7 @@ export class CardView {
       this.applyLiqOptions();
       this.loadLiquidations();
       this.loadLiqMap();
+      this.loadChecklist();
       this.loadCoinbase();
 
       feed
@@ -3847,6 +3997,7 @@ export class CardView {
       // A symbol or market change loads them with the bars.
       if (next.walls !== prev.walls && !symbolChanged && !marketChanged) this.loadWalls();
       if (next.wallsSens !== prev.wallsSens) this.chart.setWallsSens(next.wallsSens);
+      if (next.showChecklist !== prev.showChecklist && !symbolChanged && !marketChanged) this.loadChecklist();
       if (next.liqModel !== prev.liqModel && this.liqMapOn() && next.liq === prev.liq && !symbolChanged && !marketChanged) {
         this.liqMapData = null;
         this.loadLiqMap();

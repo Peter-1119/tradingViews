@@ -2,7 +2,7 @@
 
 # Order flow
 
-Who is trading, and how hard: volume split into taker buys and sells, CVD, the Coinbase premium, open interest, the long / short ratios, big taker orders, the position read, order-book walls, liquidations and the footprint. Everything here comes from public data, free and with no API key: Binance's, Coinbase's for the premium, and for liquidations Bybit's and OKX's too.
+Who is trading, and how hard: volume split into taker buys and sells, CVD, the Coinbase premium, open interest, the long / short ratios, big taker orders, the position read, order-book walls, liquidations, a checklist of them and the footprint. Everything here comes from public data, free and with no API key: Binance's, Coinbase's for the premium, and for liquidations Bybit's and OKX's too.
 
 | Tool | Spot | Perp | Toolbar icon |
 | --- | :---: | :---: | --- |
@@ -15,6 +15,7 @@ Who is trading, and how hard: volume split into taker buys and sells, CVD, the C
 | [Position read](#position-read) | | ✓ | Two bubbles |
 | [Order walls](#order-walls) | ✓ | ✓ | Two bars |
 | [Liquidations](#liquidations) | ✓ | ✓ | Two triangles |
+| [Checklist](#checklist) | ✓ | ✓ | A list with ticks |
 | [Footprint](#footprint) | ✓ | ✓ | A line with bars on both sides |
 
 ![CVD, open interest and the long / short ratios under an ETH perpetual](../images/order-flow/cvd-oi.png)
@@ -143,6 +144,26 @@ It is an estimate from open interest, the taker split and assumed leverage, not 
 **Two models.** *Conservative* counts only what the history says is still open, so its amounts are smaller. *Coinglass-like* counts every opening of the last 7 days as fuel until price has been there, and comes out close to Coinglass's "Model 2, 7d" heatmap; many traders watch that map, so how price reacts at its levels is better judged with this one. It takes a few seconds longer the first time, to fetch Bybit's and OKX's history. OKX's public history goes back about five days, and TradFi perpetuals, which the other two venues do not list, use Binance alone.
 
 **Reading the two together.** A pool says how far a move can run once it starts, not which way it starts. A move that reaches a pool and comes back (a burst of triangles, OI falling, price closing back inside) has used the fuel up: that is where reversals come from. A move through a pool with OI not falling has more fuel, as far as the next one.
+
+## Checklist
+
+The **list-with-ticks** icon. A line under the funding readout counts how many of ten conditions are bullish (▲), neutral (●) and bearish (▼) right now; hover it for the rows, or click to keep them open. Each row's tooltip gives the rule it is read by. It always reads five-minute bars, whatever the card shows, and refreshes every minute. It is not a signal and names no entry: it shows which conditions line up, for you to check before you act.
+
+| Row | Bullish | Bearish |
+| --- | --- | --- |
+| Liquidation pools | Hit a long pool below without acceleration, back above | Hit a short pool above without acceleration, back below |
+| | or: hit a short pool and accelerated through | or: hit a long pool and accelerated through |
+| 30m open / close | New longs lead | New shorts lead (covering and closing are neutral) |
+| Spot following | Spot buying | Spot selling, or a rise bought only on the perpetual |
+| Coinbase premium | Above +0.03% | Below −0.02% |
+| Crowd L/S | Least long tenth of its 30 days | Most crowded tenth |
+| Top traders | Long share up a point or more in 4 hours | Down a point or more |
+| Volume + OI flush | Burst with OI falling on a down bar | The same on an up bar |
+| Funding | Negative | 0.03% or more per 8 hours |
+| Session | — | Thursday (UTC); ⚠ during the US open |
+| 1h / 4h trend | Above both 20-bar averages | Below both |
+
+*Acceleration* at a pool means volume at least 2.5 times the day's median, open interest down 0.2% or a close 0.3% through it. Pools are remembered for 90 minutes from when the map named them, because price reaching one clears it from the map; the row needs the estimated levels on. A row reads – when its data is missing (no spot counterpart, no Coinbase pair, a stock perpetual's long/short ratio). How the conditions were chosen: [Analytics](../design/analytics.md#checklist).
 
 ## Footprint
 

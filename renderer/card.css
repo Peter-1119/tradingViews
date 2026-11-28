@@ -798,6 +798,111 @@ button {
   display: none;
 }
 
+/*
+ * The condition checklist (checklist-view.js): one line under the funding
+ * readout, the rows on hover or kept open with a click. Always visible, like
+ * the position readout: it is read before an entry.
+ */
+.card__check {
+  position: absolute;
+  top: 22px;
+  right: 60px;
+  z-index: 6;
+  max-width: min(300px, calc(100% - 90px));
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(11, 15, 23, 0.6);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+.card__check[hidden] {
+  display: none;
+}
+
+.card__check-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.card__check-title {
+  color: var(--ink-dim);
+}
+
+.card__check-summary {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.card__check-count[data-state='bull'],
+.card__check-row[data-state='bull'] .card__check-mark {
+  color: var(--up);
+}
+
+.card__check-count[data-state='bear'],
+.card__check-row[data-state='bear'] .card__check-mark {
+  color: var(--down);
+}
+
+.card__check-count[data-state='neutral'],
+.card__check-row[data-state='neutral'] .card__check-mark,
+.card__check-row[data-state='na'] {
+  color: var(--ink-dim);
+}
+
+.card__check-warn {
+  color: #f5b25a;
+}
+
+.card__check-rows {
+  display: none;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 3px 0 2px;
+}
+
+.card__check:hover .card__check-rows,
+.card__check.is-open .card__check-rows {
+  display: block;
+}
+
+.card__check:hover,
+.card__check.is-open {
+  background: rgba(11, 15, 23, 0.9);
+}
+
+.card__check-row {
+  display: grid;
+  grid-template-columns: 10px auto 1fr;
+  gap: 5px;
+  align-items: baseline;
+  line-height: 15px;
+}
+
+.card__check-name {
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+.card__check-text {
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card__check-stamp {
+  margin-top: 2px;
+  color: var(--ink-dim);
+  font-size: 9px;
+  text-align: right;
+}
+
 .card__position-cell {
   display: inline-flex;
   gap: 3px;
