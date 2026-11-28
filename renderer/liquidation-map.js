@@ -240,15 +240,58 @@ export const shortPrice = (entry, lev) => entry * (1 + 1 / lev - MMR);
  * of five-minute churn wore every old position down to almost nothing (on
  * BTC it left $0.3B of $7.5B). Then each cohort's tiers are kept only if no
  * later bar reached them.
+ *
+ * `opts.closing`:
+ *   'newest'  as above (the default): what the history says is still open.
+ *   'none'    OI falling takes nothing off; only price reaching a level
+ *             clears it. This is how the popular third-party heatmaps come
+ *             out (see buildCombinedMap): every opening in the window is
+ *             counted as fuel until price has been there.
+ * `opts.buyShare(bar)`: the taker-buy share of a bar's volume, for venues
+ * whose bars do not carry one. Defaults to the bar's own buyVolume, or ½.
  */
-export function buildLiquidationMap(bars, oiRows, stepSec = 300) {
+export function buildLiquidationMap(bars, oiRows, stepSec = 300, opts = {}) {
   if (!bars.length) return null;
   const ref = bars[bars.length - 1].close;
   if (!(ref > 0)) return null;
+  const map = new LiquidationMap(ref);
+  foldVenue(map, bars, oiRows, stepSec, opts);
+  map.bars = bars.length;
+  map.lastTime = bars[bars.length - 1].time;
+  return map;
+}
+
+/**
+ * Several venues' openings on one grid, priced from the first venue's last
+ * close (Binance's, the card's own market). Each venue is
+ * {bars, oi, buyShare?}; one with no bars is skipped.
+ *
+ * With `closing: 'none'` and seven days of Binance, Bybit and OKX, this
+ * reproduces Coinglass's "Model 2, 7d" heatmap closely: measured on BTC on
+ * 2026-11-28 against a $156-step table of it, the correlation was 0.90 and
+ * the total within ±5% $1.60B against its $1.65B, with the leverage tiers
+ * below unchanged. The default model on the same data came to $0.2B.
+ */
+export function buildCombinedMap(venues, stepSec = 300, opts = {}) {
+  const list = venues.filter((v) => v && Array.isArray(v.bars) && v.bars.length);
+  if (!list.length) return null;
+  const first = list[0].bars;
+  const ref = first[first.length - 1].close;
+  if (!(ref > 0)) return null;
+  const map = new LiquidationMap(ref);
+  for (const v of list) foldVenue(map, v.bars, v.oi || [], stepSec, { ...opts, buyShare: v.buyShare || opts.buyShare });
+  map.bars = first.length;
+  map.lastTime = first[first.length - 1].time;
+  return map;
+}
+
+/** One venue's openings, closings and sweeps, added to `map`. */
+function foldVenue(map, bars, oiRows, stepSec, { closing = 'newest', buyShare = null } = {}) {
   const oiAt = new Map();
   for (const row of oiRows) if (Number.isFinite(row.value)) oiAt.set(Math.round(row.time / 1000) * 1000, row.value);
 
   const n = bars.length;
+  if (!n) return;
   const entry = new Float64Array(n);
   const longs = new Float64Array(n);
   const shorts = new Float64Array(n);
@@ -269,14 +312,15 @@ export function buildLiquidationMap(bars, oiRows, stepSec = 300) {
     const b = oiAt.get((bar.time + stepSec) * 1000);
     if (!Number.isFinite(a) || !Number.isFinite(b) || !(bar.volume > 0)) continue;
     const d = b - a;
-    const buy = Number.isFinite(bar.buyVolume) ? Math.min(1, Math.max(0, bar.buyVolume / bar.volume)) : 0.5;
+    let buy = buyShare ? buyShare(bar) : Number.isFinite(bar.buyVolume) ? bar.buyVolume / bar.volume : 0.5;
+    buy = Number.isFinite(buy) ? Math.min(1, Math.max(0, buy)) : 0.5;
     if (d > 0) {
       entry[i] = bar.quoteVolume > 0 ? bar.quoteVolume / bar.volume : (bar.high + bar.low) / 2;
       longs[i] = d * (buy + (1 - buy) * PASSIVE);
       shorts[i] = d * (1 - buy + buy * PASSIVE);
       longStack.push(i);
       shortStack.push(i);
-    } else if (d < 0) {
+    } else if (d < 0 && closing === 'newest') {
       // Taker sells close longs, taker buys close shorts.
       take(longStack, longs, -d * (1 - buy + buy * PASSIVE));
       take(shortStack, shorts, -d * (buy + (1 - buy) * PASSIVE));
@@ -295,7 +339,6 @@ export function buildLiquidationMap(bars, oiRows, stepSec = 300) {
     maxHigh[i] = hi;
   }
 
-  const map = new LiquidationMap(ref);
   for (let i = 0; i < n; i++) {
     if (!(longs[i] > 0) && !(shorts[i] > 0)) continue;
     for (const [lev, w] of LEVERAGE) {
@@ -305,7 +348,4 @@ export function buildLiquidationMap(bars, oiRows, stepSec = 300) {
       if (shorts[i] > 0 && maxHigh[i] < sp) map.addShort(sp, shorts[i] * w);
     }
   }
-  map.bars = n;
-  map.lastTime = bars[n - 1].time;
-  return map;
 }

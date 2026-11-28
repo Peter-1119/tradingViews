@@ -31,7 +31,7 @@
 | 足跡圖、大單 | 即時用已訂閱的 `@aggTrade`；缺的分鐘用 `GET /aggTrades`（用 `startTime` / `endTime` 取一分鐘，超過 1,000 筆再用 `fromId` 往後翻），每秒最多一次 |
 | 掛單牆 | `GET /depth` 快照（現貨每邊 5,000 檔、永續 1,000 檔）加上 `@depth` 變動串流 |
 | Coinbase 溢價與 CVD | `GET /products`（美元交易對，快取 6 小時）、`GET /products/{id}/candles`（每頁 300 根，算溢價和 USDT-USD）、`GET /products/{id}/trades`（每頁 1,000 筆，啟動時補最近 3 小時），以及即時的 `matches` 頻道（[分析指標](analytics.zh-TW.md#coinbase-溢價)） |
-| 清算 | Binance `!forceOrder@arr`、Bybit `allLiquidation.{symbol}`、OKX `liquidation-orders`（[分析指標](analytics.zh-TW.md#清算)）；估計清算區用上面的 5 分 K 和 OI 歷史 |
+| 清算 | Binance `!forceOrder@arr`、Bybit `allLiquidation.{symbol}`、OKX `liquidation-orders`（[分析指標](analytics.zh-TW.md#清算)）；估計清算區用上面的 5 分 K 和 OI 歷史；Coinglass 相容的算法另外用 Bybit `/v5/market/kline` + `/v5/market/open-interest`，以及 OKX `history-candles` + `rubik/stat/contracts/open-interest-history` |
 
 ## 更新頻率
 

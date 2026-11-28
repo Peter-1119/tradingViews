@@ -278,6 +278,9 @@ export const TOOLS = [
       { value: 'top:10', group: 'top', label: t('前 10%') },
       { value: 'top:5', group: 'top', label: t('前 5%') },
       { value: 'top:2', group: 'top', label: t('前 2%') },
+      { heading: t('估計清算區的算法') },
+      { value: 'model:net', group: 'model', label: t('保守：幣安 30 天，扣掉已平倉的') },
+      { value: 'model:cg', group: 'model', label: t('Coinglass 相容：三家交易所 7 天，不扣平倉') },
     ],
   },
   {

@@ -121,7 +121,7 @@ A perpetual's book takes about a minute and a half to fill out; the legend says 
 
 ## Liquidations
 
-The **two-triangle** icon: Off / Recorded + estimated levels / Recorded only / Estimated only, and which bars to mark: the coin's top 10%, 5% or 2% of bars by liquidations.
+The **two-triangle** icon: Off / Recorded + estimated levels / Recorded only / Estimated only, which bars to mark: the coin's top 10%, 5% or 2% of bars by liquidations; and the estimate's model: *Conservative* (Binance, 30 days, closed positions taken off) or *Coinglass-like* (Binance, Bybit and OKX, 7 days, nothing taken off).
 
 Two layers, for two questions.
 
@@ -139,6 +139,8 @@ Only bars among the coin's largest are marked, sized by the amount, and the larg
 **Where the fuel is.** Against the right edge, behind the candles, an estimate of where the leverage opened in the last 30 days would be liquidated: longs below the price in red, shorts above in green. The nearest large pool on each side is named with its size and distance, for example *Est. short liquidations ≈$42M · 77,141 · +4.5%*, and pinned to the top or bottom edge when it is off screen. Price reaching a level clears it, live, and the whole estimate is rebuilt every five minutes.
 
 It is an estimate from open interest, the taker split and assumed leverage, not exchange data: no exchange publishes where positions would be liquidated, and the paid heatmaps estimate the same way. Positions opened before the 30 days and cross-margin accounts are not in it, so read the amounts as sizes relative to each other. How it is built: [Analytics](../design/analytics.md#liquidations).
+
+**Two models.** *Conservative* counts only what the history says is still open, so its amounts are smaller. *Coinglass-like* counts every opening of the last 7 days as fuel until price has been there, and comes out close to Coinglass's "Model 2, 7d" heatmap; many traders watch that map, so how price reacts at its levels is better judged with this one. It takes a few seconds longer the first time, to fetch Bybit's and OKX's history. OKX's public history goes back about five days, and TradFi perpetuals, which the other two venues do not list, use Binance alone.
 
 **Reading the two together.** A pool says how far a move can run once it starts, not which way it starts. A move that reaches a pool and comes back (a burst of triangles, OI falling, price closing back inside) has used the fuel up: that is where reversals come from. A move through a pool with OI not falling has more fuel, as far as the next one.
 

@@ -10,7 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { app, ipcMain, BrowserWindow, shell, dialog, screen } = require('electron');
+const { app, ipcMain, BrowserWindow, shell, dialog, screen, net } = require('electron');
 const { randomUUID } = require('crypto');
 
 // The app was called StockCard, and its settings, bar cache and encrypted
@@ -567,11 +567,36 @@ ipcMain.handle('datafeed:call', async (_event, { market, method, args } = {}) =>
     'setLiquidations',
     'setCoinbase',
     'coinbaseCandles',
+    'venueHistory',
     'getStatus',
     'counterpart',
   ];
   if (!ALLOWED.includes(method)) throw new Error(`unknown datafeed method: ${method}`);
   return hubRequest(store.pickMarket(market), method, args || []);
+});
+
+/*
+ * OKX's open-interest history, for the hub. The endpoint sends no CORS
+ * header, so the hub (on app://) cannot read it with fetch; the main process
+ * is not held to CORS. One fixed URL, a validated instrument and time: this
+ * is not a general fetch.
+ */
+ipcMain.handle('hub:okx-oi', async (_event, { instId, end } = {}) => {
+  if (!/^[A-Z0-9]{1,20}-USDT-SWAP$/.test(String(instId))) throw new Error('bad instId');
+  const endMs = Math.floor(Number(end));
+  if (!Number.isFinite(endMs) || endMs <= 0) throw new Error('bad end');
+  const url =
+    'https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history' +
+    `?instId=${instId}&period=5m&limit=100&end=${endMs}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await net.fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`OKX ${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 ipcMain.on('datafeed:subscribe', (event, { subId, market, symbol, interval } = {}) => {

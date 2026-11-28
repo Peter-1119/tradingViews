@@ -138,6 +138,14 @@ export class RemoteProvider extends DataProvider {
     return this.call('coinbaseCandles', [product, granularity, fromSec, toSec]);
   }
 
+  /**
+   * Bybit's and OKX's 5m bars and open interest for a Binance perpetual, on
+   * its scale: {bybit: {bars, oi}|null, okx: {bars, oi}|null}.
+   */
+  venueHistory(symbol, fromMs, toMs) {
+    return this.call('venueHistory', [symbol, fromMs, toMs]);
+  }
+
   searchSymbols(query) {
     return this.call('searchSymbols', [query]);
   }

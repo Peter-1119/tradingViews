@@ -129,3 +129,17 @@ Each becomes `{t, ex, side, price, qty, usd}` on the Binance symbol's scale (OKX
 Newest-first was measured. Taken pro rata from everything open, a month of five-minute OI churn wore every old position down: on BTC it left $0.3B of liquidatable longs. Most of the OI that comes and goes inside a month is short-term trading opened and closed within hours, and what stays is what was not closed. Even so the map holds only about $1B of BTC's $7.4B open interest. The rest was opened before the window, is the resting side counted at half, or sat at levels price has since passed. That is why the amounts are drawn as relative sizes and labelled *≈* and *Est.*
 
 Thirty days of 5m is 8,640 bars and builds in under 10ms. The map names, on each side, the nearest pool holding at least 60% of the largest within ±12%. Naming the single largest made two pools of nearly equal size swap the label back and forth as data arrived.
+
+**The Coinglass-like model** (`buildCombinedMap`, the menu's second choice) changes two things. Binance's, Bybit's and OKX's 5m bars and open interest over **7 days** are folded onto one grid, Bybit and OKX borrowing Binance's taker split for the same five minutes since their bars carry none; and **OI falling takes nothing off** (step 3 is skipped), so only price reaching a level clears it. The leverage tiers are unchanged.
+
+It was measured against a Telegram bot's table of Coinglass's "Model 2, 7d" BTC heatmap on 2026-11-28 ($156 cells within ±5%). With the same data:
+
+| Model | Correlation with the table | Total within ±5% (table: $1.65B) |
+| --- | --- | --- |
+| Three venues, 7 days, nothing taken off | 0.90 | $1.60B |
+| The same, leverage tiers fitted to the table | 0.93 | $1.54B |
+| Conservative (newest first) | 0.44 | $0.2B |
+
+So the difference was the closing rule, not the leverage. Fitting the tiers gained little and would only fit one day, so they were left as they are. Counting no closings overstates what is really open, since positions closed by hand stay in, but it is the map most traders see, which is what matters when judging a reaction at its levels.
+
+Bybit pages its 5m klines 1,000 at a time, newest first within the range asked, and its open interest 200 at a time behind a cursor. OKX pages both 100 at a time, newest first; its open-interest history stops at about five days and sends no CORS header, so the main process fetches that one endpoint for the hub (`hub:okx-oi`, a fixed URL with a validated instrument). A week from the three venues takes about 8 seconds the first time, then only what is new every five minutes.

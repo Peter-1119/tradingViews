@@ -19,6 +19,7 @@ import { AlertMonitor } from './alert-monitor.js';
 import { PriceAlertMonitor } from './price-alert-monitor.js';
 import { LiquidationFeed } from './datafeed/liquidation-feed.js';
 import { CoinbaseFeed } from './datafeed/coinbase-feed.js';
+import { venueHistory } from './datafeed/venue-history.js';
 
 const hub = window.stockcardHub;
 
@@ -191,6 +192,8 @@ hub.onRequest(async ({ reqId, market, method, args = [] }) => {
       data = await setCoinbase(...args);
     } else if (method === 'coinbaseCandles') {
       data = await coinbase.getCandles(...args);
+    } else if (method === 'venueHistory') {
+      data = await venueHistory(...args, { okxOi: (instId, end) => hub.okxOpenInterest(instId, end) });
     } else {
       const provider = feed(market);
       if (typeof provider[method] !== 'function') {

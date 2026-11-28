@@ -886,5 +886,9 @@
   "Coinbase 沒有這個幣的美元交易對": "No USD pair for this coin on Coinbase",
   "連不上 Coinbase（可在系統匣開啟加密 DNS）": "Cannot reach Coinbase (encrypted DNS is in the tray menu)",
   "補抓近 3 小時的成交中…": "Fetching the last 3 hours of trades…",
-  "成交 {time} 起才有紀錄": "Trades recorded from {time}"
+  "成交 {time} 起才有紀錄": "Trades recorded from {time}",
+  "估計清算區的算法": "Estimated levels: model",
+  "保守：幣安 30 天，扣掉已平倉的": "Conservative: Binance, 30 days, closed positions taken off",
+  "Coinglass 相容：三家交易所 7 天，不扣平倉": "Coinglass-like: three venues, 7 days, nothing taken off",
+  "右側：估計清算區（{n} 家 7 天）": "Right: est. levels ({n} venues, 7d)"
 }

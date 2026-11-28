@@ -180,6 +180,8 @@ const hubApi = {
   ready: () => ipcRenderer.send('hub:ready'),
   onRequest: (cb) => on('hub:request', cb),
   respond: (payload) => ipcRenderer.send('hub:response', payload),
+  /** OKX's 5m open-interest history page ending at `end` (ms), fetched by main. */
+  okxOpenInterest: (instId, end) => ipcRenderer.invoke('hub:okx-oi', { instId, end }),
   onSubscribe: (cb) => on('hub:subscribe', cb),
   onUnsubscribe: (cb) => on('hub:unsubscribe', cb),
   onReleaseOwner: (cb) => on('hub:release-owner', cb),

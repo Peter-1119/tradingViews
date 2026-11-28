@@ -21,7 +21,7 @@ import { intervalToMs } from './datafeed/provider.js';
 import { lsPeriodFor, bucketLongShort, mergeSamples, crowdContext, bucketContext, LS_LIVE_PERIOD, LS_LIVE_SEC } from './long-short.js';
 import { oiPoints, bucketOI, historyRecords, onHistoryGrid, OI_MAX_GAP_SEC, OI_HISTORY_STEP_SEC } from './open-interest.js';
 import { WINDOWS as POSITION_WINDOWS } from './position.js';
-import { buildLiquidationMap } from './liquidation-map.js';
+import { buildLiquidationMap, buildCombinedMap } from './liquidation-map.js';
 import { granularityFor, usdtGranularity, flowStepFor, premiumPerBar, cvdPerBar } from './coinbase.js';
 import { periodStart, periodLevels, updateCurrentExtremes, barsIntervalFor } from './sessions.js';
 import {
@@ -122,6 +122,8 @@ const FLOW_MAX_SEC = 14 * 24 * 3600;
 const LIQ_MAX_SEC = 45 * 24 * 3600;
 /** The estimated map: how much history it folds in, and how often it is rebuilt. */
 const LIQ_MAP_HISTORY_MS = 30 * 24 * 3600 * 1000;
+/** The all-venues model's window: Coinglass's 7-day heatmap. */
+const LIQ_MAP_CG_MS = 7 * 24 * 3600 * 1000;
 const LIQ_MAP_REFRESH_MS = 5 * 60 * 1000;
 /** Coinbase's candle is in a few seconds after its minute closes. */
 const CB_REFRESH_LAG_MS = 4000;
@@ -632,6 +634,10 @@ export class CardView {
       if (value.startsWith('top:')) {
         const liq = this.liqReal() ? this.card.liq : 'both';
         this.onPatch({ liqTop: value.slice(4), liq });
+      } else if (value.startsWith('model:')) {
+        // A model is about the estimate: it turns the map on if it was off.
+        const liq = this.liqMapOn() ? this.card.liq : this.card.liq === 'real' ? 'both' : 'map';
+        this.onPatch({ liqModel: value.slice(6), liq });
       } else this.onPatch({ liq: value });
       return;
     }
@@ -1323,6 +1329,11 @@ export class CardView {
     return this.card.liq === 'both' || this.card.liq === 'map';
   }
 
+  /** 'net': Binance, 30 days, closings taken off. 'cg': three venues, 7 days, none taken off. */
+  liqModel() {
+    return this.card.liqModel === 'cg' ? 'cg' : 'net';
+  }
+
   applyLiqOptions() {
     if (!this.chart) return;
     this.chart.setLiqOptions(
@@ -1386,27 +1397,55 @@ export class CardView {
       }
       const perp = this.feedFor('perp');
       const now = Date.now();
-      let data = this.liqMapData && this.liqMapData.symbol === perpSymbol ? this.liqMapData : null;
+      const model = this.liqModel();
+      const span = model === 'cg' ? LIQ_MAP_CG_MS : LIQ_MAP_HISTORY_MS;
+      let data =
+        this.liqMapData && this.liqMapData.symbol === perpSymbol && this.liqMapData.model === model ? this.liqMapData : null;
       if (!data) this.chart.setLiqMap(null, 'loading');
-      // From the newest closed bar held, or the whole month the first time.
-      const from = data && data.bars.length ? data.bars[data.bars.length - 1].time * 1000 : now - LIQ_MAP_HISTORY_MS;
-      const [bars, oi] = await Promise.all([
+      // From the newest closed bar held, or the whole window the first time.
+      const from = data && data.bars.length ? data.bars[data.bars.length - 1].time * 1000 : now - span;
+      const [bars, oi, venues] = await Promise.all([
         perp.getRange(perpSymbol, '5m', from, now),
         perp.getOpenInterestHist(perpSymbol, '5m', from - 300_000, now),
+        model === 'cg' ? perp.venueHistory(perpSymbol, from - 300_000, now).catch(() => null) : null,
       ]);
       if (seq !== this.liqMapSeq || this.destroyed || !this.chart) return;
-      const cutoff = (now - LIQ_MAP_HISTORY_MS) / 1000;
-      const keepBars = new Map((data ? data.bars : []).map((b) => [b.time, b]));
-      for (const b of bars) if (b.closed) keepBars.set(b.time, b);
-      const keepOi = new Map((data ? data.oi : []).map((r) => [r.time, r]));
-      for (const r of oi) keepOi.set(r.time, r);
-      data = {
-        symbol: perpSymbol,
-        bars: [...keepBars.values()].filter((b) => b.time >= cutoff).sort((a, b) => a.time - b.time),
-        oi: [...keepOi.values()].filter((r) => r.time >= cutoff * 1000).sort((a, b) => a.time - b.time),
+      const cutoff = (now - span) / 1000;
+      const merge = (held, fresh) => {
+        const keepBars = new Map((held ? held.bars : []).map((b) => [b.time, b]));
+        for (const b of fresh.bars) if (b.closed) keepBars.set(b.time, b);
+        const keepOi = new Map((held ? held.oi : []).map((r) => [r.time, r]));
+        for (const r of fresh.oi) keepOi.set(r.time, r);
+        return {
+          bars: [...keepBars.values()].filter((b) => b.time >= cutoff).sort((a, b) => a.time - b.time),
+          oi: [...keepOi.values()].filter((r) => r.time >= cutoff * 1000).sort((a, b) => a.time - b.time),
+        };
       };
+      data = { symbol: perpSymbol, model, ...merge(data, { bars, oi }), venues: {} };
+      if (model === 'cg') {
+        const held = this.liqMapData && this.liqMapData.symbol === perpSymbol && this.liqMapData.model === model ? this.liqMapData.venues : {};
+        for (const name of ['bybit', 'okx']) {
+          const fresh = venues && venues[name];
+          if (fresh || held[name]) data.venues[name] = merge(held[name], fresh || { bars: [], oi: [] });
+        }
+      }
       this.liqMapData = data;
-      const map = buildLiquidationMap(data.bars, data.oi, 300);
+      let map;
+      if (model === 'cg') {
+        // Bybit and OKX send no taker split: borrow Binance's for the same five minutes.
+        const share = new Map();
+        for (const b of data.bars) if (b.volume > 0 && Number.isFinite(b.buyVolume)) share.set(b.time, b.buyVolume / b.volume);
+        const buyShare = (bar) => (share.has(bar.time) ? share.get(bar.time) : 0.5);
+        map = buildCombinedMap(
+          [{ bars: data.bars, oi: data.oi }, ...Object.values(data.venues).map((v) => ({ ...v, buyShare }))],
+          300,
+          { closing: 'none' }
+        );
+        if (map) map.venues = 1 + Object.values(data.venues).filter((v) => v.bars.length).length;
+      } else {
+        map = buildLiquidationMap(data.bars, data.oi, 300);
+      }
+      if (map) map.model = model;
       // The forming bar has moved price since the last close: let it clear too.
       const live = this.chart.bars[this.chart.bars.length - 1];
       if (map && live) map.touch(live.high, live.low);
@@ -1641,6 +1680,7 @@ export class CardView {
     this.toolbar.setMenuValue('cb', this.card.cb || 'off');
     this.toolbar.setMenuValue('liq', this.card.liq || 'off');
     this.toolbar.setMenuValue('liq', `top:${this.card.liqTop || '5'}`, 'top');
+    this.toolbar.setMenuValue('liq', `model:${this.liqModel()}`, 'model');
     this.toolbar.setMenuValue('walls', this.card.walls || 'off');
     this.toolbar.setMenuValue('walls', `sens:${this.card.wallsSens || '10'}`, 'sens');
     this.toolbar.setMenuValue('htf', this.card.showHtf ? this.htfInterval() : 'off');
@@ -3807,6 +3847,10 @@ export class CardView {
       // A symbol or market change loads them with the bars.
       if (next.walls !== prev.walls && !symbolChanged && !marketChanged) this.loadWalls();
       if (next.wallsSens !== prev.wallsSens) this.chart.setWallsSens(next.wallsSens);
+      if (next.liqModel !== prev.liqModel && this.liqMapOn() && next.liq === prev.liq && !symbolChanged && !marketChanged) {
+        this.liqMapData = null;
+        this.loadLiqMap();
+      }
       if (next.liq !== prev.liq || next.liqTop !== prev.liqTop) {
         this.applyLiqOptions();
         // A symbol or market change loads them with the bars.

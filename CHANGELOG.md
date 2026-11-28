@@ -6,6 +6,7 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
+- **Liquidations, Coinglass-like model**: the estimated levels can now be built the way Coinglass's "Model 2, 7d" heatmap is, from Binance, Bybit and OKX over seven days with nothing taken off when open interest falls. Against a table of that heatmap for BTC it matched with a correlation of 0.90; the conservative model, still the default, came to 0.44. Chosen in the liquidations menu.
 - Closing a card from the taskbar no longer takes it off screen. An alert's flash gives the card a taskbar button for a while, and "Close window" on it (or Alt+F4) closed the card's window although the card was still saved, so it came back at the next launch. It now just dismisses the alert; cards still close from their own ×.
 - Up to 1,000 drawings of each kind per symbol, up from 60. Past 60, a new line was dropped without a word and seemed not to draw.
 - **Coinbase premium**: a pane with Coinbase's dollar price over Binance spot (corrected for USDT's drift from the dollar) and Coinbase's own CVD from its trades, recorded for every symbol on screen and three hours fetched back at startup. The app now resolves hosts with encrypted DNS (Cloudflare, Google), for networks that block Coinbase at the DNS step; the tray menu turns it off.

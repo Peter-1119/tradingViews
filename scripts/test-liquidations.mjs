@@ -16,7 +16,7 @@ import {
   splitSymbol,
   okxInstId,
 } from '../renderer/liquidations.js';
-import { LiquidationMap, buildLiquidationMap, LEVERAGE, MMR } from '../renderer/liquidation-map.js';
+import { LiquidationMap, buildLiquidationMap, buildCombinedMap, LEVERAGE, MMR } from '../renderer/liquidation-map.js';
 
 let passed = 0;
 let failed = 0;
@@ -179,6 +179,40 @@ await test('map: OI falling closes the newest positions first', () => {
   near(map.totalLong, 7.5, 1e-9);
   // Shorts: 7.5 each, 3.75 closed (the passive share) from the second.
   near(map.totalShort, 11.25, 1e-9);
+});
+
+await test('map: with closing "none", OI falling takes nothing off', () => {
+  const bar = (i, low, high, buyVolume) => ({ time: i * 300, high, low, close: 100, volume: 10, buyVolume, quoteVolume: 1000 });
+  const bars = [bar(0, 99.9, 100.1, 5), bar(1, 99.9, 100.1, 5), bar(2, 99.9, 100.1, 0), bar(3, 99.9, 100.1, 5)];
+  const oi = [0, 10, 20, 12.5, 12.5].map((value, i) => ({ time: i * 300_000, value }));
+  const map = buildLiquidationMap(bars, oi, 300, { closing: 'none' });
+  // Both openings stay: 7.5 longs and 7.5 shorts each.
+  near(map.totalLong, 15, 1e-9);
+  near(map.totalShort, 15, 1e-9);
+});
+
+await test('map: venues add on one grid, a venue without a taker split borrowing one', () => {
+  const mk = (buyVolume) => {
+    const bars = [];
+    const oi = [];
+    for (let i = 0; i < 3; i++) {
+      bars.push({ time: i * 300, high: 100.1, low: 99.9, close: 100, volume: 10, buyVolume, quoteVolume: 1000 });
+      oi.push({ time: i * 300_000, value: i * 10 });
+    }
+    oi.push({ time: 900_000, value: 30 });
+    return { bars, oi };
+  };
+  const binance = mk(10); // all taker buying
+  const other = mk(undefined); // no split of its own
+  const borrowed = buildCombinedMap([binance, { ...other, buyShare: () => 1 }], 300, { closing: 'none' });
+  // Each opening of 10 with b = 1: 10 longs, 5 shorts; three bars, two venues.
+  near(borrowed.totalLong, 60, 1e-9);
+  near(borrowed.totalShort, 30, 1e-9);
+  const halved = buildCombinedMap([binance, other], 300, { closing: 'none' });
+  // Without one, the other venue's bars count as half buying: 7.5 and 7.5.
+  near(halved.totalLong, 30 + 22.5, 1e-9);
+  near(halved.totalShort, 15 + 22.5, 1e-9);
+  assert.equal(buildCombinedMap([{ bars: [], oi: [] }]), null);
 });
 
 await test('map: built from bars and OI, clusters named on each side', () => {

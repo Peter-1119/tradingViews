@@ -31,7 +31,7 @@ REST paths and stream names are the same on both markets, so both are one `Binan
 | Footprint, big orders | Live from the subscribed `@aggTrade`; missing minutes from `GET /aggTrades` (one minute by `startTime` / `endTime`, paging with `fromId` past 1,000 trades), at most once a second |
 | Order walls | `GET /depth` snapshot (spot 5,000 levels a side, perps 1,000) plus the `@depth` diff stream |
 | Coinbase premium and CVD | `GET /products` (dollar pairs, cached 6 hours), `GET /products/{id}/candles` (300 a page, for the premium and USDT-USD), `GET /products/{id}/trades` (1,000 a page, the last three hours at startup) and the `matches` channel live ([Analytics](analytics.md#coinbase-premium)) |
-| Liquidations | Binance `!forceOrder@arr`, Bybit `allLiquidation.{symbol}`, OKX `liquidation-orders` ([Analytics](analytics.md#liquidations)); the estimated levels from the 5m klines and OI history above |
+| Liquidations | Binance `!forceOrder@arr`, Bybit `allLiquidation.{symbol}`, OKX `liquidation-orders` ([Analytics](analytics.md#liquidations)); the estimated levels from the 5m klines and OI history above, and in the Coinglass-like model also Bybit `/v5/market/kline` + `/v5/market/open-interest` and OKX `history-candles` + `rubik/stat/contracts/open-interest-history` |
 
 ## Update rate
 

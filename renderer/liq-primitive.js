@@ -362,7 +362,13 @@ export class LiquidationPrimitive {
     }
     if (o.map) {
       if (this.mapState === 'loading') parts.push({ text: t('估計清算區計算中…'), color: MUTED });
-      else if (this.mapState === 'ready') parts.push({ text: t('右側：估計清算區'), color: MUTED });
+      else if (this.mapState === 'ready') {
+        const cg = this.map && this.map.model === 'cg';
+        parts.push({
+          text: cg ? t('右側：估計清算區（{n} 家 7 天）', { n: this.map.venues || 1 }) : t('右側：估計清算區'),
+          color: MUTED,
+        });
+      }
       else if (this.mapState === 'failed') parts.push({ text: t('估計清算區載入失敗'), color: MUTED });
     }
     const time = this.hoverTime;
