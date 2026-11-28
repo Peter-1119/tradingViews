@@ -147,21 +147,21 @@ It is an estimate from open interest, the taker split and assumed leverage, not 
 
 ## Checklist
 
-The **list-with-ticks** icon. A line under the funding readout counts how many of ten conditions are bullish (▲), neutral (●) and bearish (▼) right now; hover it for the rows, or click to keep them open. Each row's tooltip gives the rule it is read by. It always reads five-minute bars, whatever the card shows, and refreshes every minute. It is not a signal and names no entry: it shows which conditions line up, for you to check before you act.
+The **list-with-ticks** icon. A line under the funding readout counts how many of ten conditions are bullish (▲) and bearish (▼) right now, separately for the short, mid and long horizon (S, M, L; ● when all of a horizon's rows are neutral); hover it for the rows, grouped the same way, or click to keep them open. Short (15 minutes to an hour) is what a five-minute trade is read on; mid (4 hours to a day) and long (30 days) are the background. Each row's tooltip gives the rule it is read by. It always reads five-minute bars, whatever the card shows, and refreshes every minute. It is not a signal and names no entry: it shows which conditions line up, for you to check before you act.
 
-| Row | Bullish | Bearish |
-| --- | --- | --- |
-| Liquidation pools | Hit a long pool below without acceleration, back above | Hit a short pool above without acceleration, back below |
-| | or: hit a short pool and accelerated through | or: hit a long pool and accelerated through |
-| 30m open / close | New longs lead | New shorts lead (covering and closing are neutral) |
-| Spot following | Spot buying | Spot selling, or a rise bought only on the perpetual |
-| Coinbase premium | Above +0.03% | Below −0.02% |
-| Crowd L/S | Least long tenth of its 30 days | Most crowded tenth |
-| Top traders | Long share up a point or more in 4 hours | Down a point or more |
-| Volume + OI flush | Burst with OI falling on a down bar | The same on an up bar |
-| Funding | Negative | 0.03% or more per 8 hours |
-| Session | — | Thursday (UTC); ⚠ during the US open |
-| 1h / 4h trend | Above both 20-bar averages | Below both |
+| Horizon | Row | Bullish | Bearish |
+| --- | --- | --- | --- |
+| Short | Liquidation pools | Hit a long pool below without acceleration, back above | Hit a short pool above without acceleration, back below |
+| | | or: hit a short pool and accelerated through | or: hit a long pool and accelerated through |
+| Short | 30m open / close | New longs lead | New shorts lead (covering and closing are neutral) |
+| Short | Spot following | Spot buying | Spot selling, or a rise bought only on the perpetual |
+| Short | Coinbase premium | Above +0.03% | Below −0.02% |
+| Short | Volume + OI flush | Burst with OI falling on a down bar | The same on an up bar |
+| Mid | Top traders | Long share up a point or more in 4 hours | Down a point or more |
+| Mid | Funding | Negative | 0.03% or more per 8 hours |
+| Mid | Session | — | Thursday (UTC); ⚠ during the US open |
+| Mid | 1h / 4h trend | Above both 20-bar averages | Below both |
+| Long | Crowd L/S | Least long tenth of its 30 days | Most crowded tenth |
 
 *Acceleration* at a pool means volume at least 2.5 times the day's median, open interest down 0.2% or a close 0.3% through it. Pools are remembered for 90 minutes from when the map named them, because price reaching one clears it from the map; the row needs the estimated levels on. A row reads – when its data is missing (no spot counterpart, no Coinbase pair, a stock perpetual's long/short ratio). How the conditions were chosen: [Analytics](../design/analytics.md#checklist).
 

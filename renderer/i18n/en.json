@@ -955,5 +955,13 @@
   "條件檢查": "Checklist",
   "條件檢查：清算區反應、開平倉、現貨、Coinbase 溢價、散戶和大戶、爆量、資金費率、時段、趨勢，各自看漲、中性或看跌（5 分 K）。不是買賣訊號": "Checklist: liquidation pools, opening or closing, spot, Coinbase premium, crowd and top traders, flushes, funding, session and trend, each bullish, neutral or bearish (5m bars). Not a trade signal",
   "沒有對應的永續合約": "No perpetual counterpart",
-  "條件檢查載入失敗": "Checklist failed to load"
+  "條件檢查載入失敗": "Checklist failed to load",
+  "短": "S",
+  "中": "M",
+  "長": "L",
+  "短線 · 15 分鐘到 1 小時": "Short · 15 minutes to an hour",
+  "中線 · 4 小時到 1 天": "Mid · 4 hours to a day",
+  "長線 · 30 天": "Long · 30 days",
+  "條件檢查（5 分 K），短、中、長線分開計：點一下固定展開": "Checklist (5m bars), short, mid and long counted apart: click to keep open",
+  "{h}：看漲 {b} · 中性 {n} · 看跌 {s}": "{h}: bullish {b} · neutral {n} · bearish {s}"
 }

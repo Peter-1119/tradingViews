@@ -157,4 +157,14 @@ The conditions are the reads that held up in the user's prediction log (a month 
 
 Opening and closing are read the way the position read is (taker side × ΔOI sign), summed in dollars of ΔOI over six bars; covering and long closing count as neutral, since they say a move is being closed rather than built. Coinbase's premium is taken per closed minute against Binance spot's close of the same minute: against a 5m close the two prices can be minutes apart, which is more than the thresholds. A spot card reads its perpetual counterpart's derivatives data.
 
+The rows read different spans of time, and so different traders. Short-term direction is set by whoever is trading in that span; holders who buy on a schedule barely move and set the background instead. So the rows are not added up together: each belongs to a horizon (`HORIZONS`) and each horizon is counted on its own, so a fifteen-minute flush and the crowd's thirty-day rank neither cancel out nor pile up.
+
+| Horizon | Rows | Span |
+| --- | --- | --- |
+| Short | liquidation pools, open / close, spot, Coinbase premium, flush | 15 minutes to an hour |
+| Mid | top traders, funding, session, trend | 4 hours to a day |
+| Long | crowd | 30 days |
+
+Short is what a five-minute trade is read on; mid and long are the background it is taken against.
+
 The counts are not a score: the conditions overlap (a flush moves the flow row too) and were not fitted together. They are a list to check, which is what they are labelled as on screen.

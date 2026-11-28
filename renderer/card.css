@@ -855,6 +855,30 @@ button {
   color: var(--ink-dim);
 }
 
+.card__check-horizon {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.card__check-hlabel {
+  color: var(--ink-dim);
+}
+
+.card__check-count[data-state='na'] {
+  color: var(--ink-dim);
+}
+
+.card__check-group {
+  margin-top: 3px;
+  color: var(--ink-dim);
+  font-size: 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.card__check-group:first-child {
+  margin-top: 0;
+}
+
 .card__check-warn {
   color: #f5b25a;
 }

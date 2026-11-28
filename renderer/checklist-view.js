@@ -1,15 +1,16 @@
 /**
  * The checklist panel (checklist.js reads the tape; this draws it).
  *
- * One line in the corner under the funding readout -- how many conditions
- * are bullish, neutral and bearish -- and the rows when the line is hovered,
- * or kept open with a click. Each row's tooltip gives the rule it is read
- * by, so the panel can be checked rather than trusted.
+ * One line in the corner under the funding readout -- per horizon (short,
+ * mid, long), how many conditions are bullish and bearish -- and the rows,
+ * grouped the same way, when the line is hovered or kept open with a click.
+ * Each row's tooltip gives the rule it is read by, so the panel can be
+ * checked rather than trusted.
  */
 
 import { el } from './util.js';
 import { t } from './i18n.js';
-import { RULES, fmt } from './checklist.js';
+import { RULES, HORIZON_ORDER, fmt } from './checklist.js';
 
 const NAMES = {
   liq: () => t('清算區反應'),
@@ -22,6 +23,18 @@ const NAMES = {
   funding: () => t('資金費率'),
   session: () => t('時段'),
   trend: () => t('1h／4h 趨勢'),
+};
+
+/** Each horizon's short label (the summary) and its heading (the rows). */
+const HORIZON_LABEL = {
+  short: () => t('短'),
+  mid: () => t('中'),
+  long: () => t('長'),
+};
+const HORIZON_HEADING = {
+  short: () => t('短線 · 15 分鐘到 1 小時'),
+  mid: () => t('中線 · 4 小時到 1 天'),
+  long: () => t('長線 · 30 天'),
 };
 
 const R = RULES;
@@ -177,13 +190,40 @@ export function describe(row) {
 
 const MARK = { bull: '▲', bear: '▼', neutral: '●', na: '–' };
 
+/**
+ * One horizon in the summary line: its label, then ▲n and ▼n where there are
+ * any, ● when every row read is neutral, – when none could be read.
+ */
+function horizonSummary(h, c) {
+  const parts = [];
+  if (c.bull) parts.push(el('span.card__check-count', { dataset: { state: 'bull' }, text: `▲${c.bull}` }));
+  if (c.bear) parts.push(el('span.card__check-count', { dataset: { state: 'bear' }, text: `▼${c.bear}` }));
+  if (!parts.length) {
+    const state = c.neutral ? 'neutral' : 'na';
+    parts.push(el('span.card__check-count', { dataset: { state }, text: MARK[state] }));
+  }
+  return el(
+    'span.card__check-horizon',
+    {
+      title: t('{h}：看漲 {b} · 中性 {n} · 看跌 {s}', {
+        h: HORIZON_HEADING[h](),
+        b: c.bull,
+        n: c.neutral,
+        s: c.bear,
+      }),
+    },
+    el('span.card__check-hlabel', { text: HORIZON_LABEL[h]() }),
+    ...parts
+  );
+}
+
 export class ChecklistPanel {
   constructor() {
     this.open = false;
     this.summary = el('span.card__check-summary', { text: t('條件檢查計算中…') });
     this.head = el(
       'div.card__check-head',
-      { title: t('條件檢查（5 分 K）：點一下固定展開') },
+      { title: t('條件檢查（5 分 K），短、中、長線分開計：點一下固定展開') },
       el('span.card__check-title', { text: t('檢查') }),
       this.summary
     );
@@ -205,26 +245,30 @@ export class ChecklistPanel {
     this.rows.replaceChildren();
   }
 
-  /** @param {{rows, counts, warn}} result  checklist.evaluate */
+  /** @param {{rows, groups, warn}} result  checklist.evaluate */
   render(result, stamp) {
-    const { counts, warn } = result;
+    const { groups, warn } = result;
     // replaceChildren prints a null as text: leave the missing ones out.
-    const head = [
-      el('span.card__check-count', { dataset: { state: 'bull' }, text: `▲${counts.bull}` }),
-      el('span.card__check-count', { dataset: { state: 'neutral' }, text: `●${counts.neutral}` }),
-      el('span.card__check-count', { dataset: { state: 'bear' }, text: `▼${counts.bear}` }),
-    ];
+    const head = HORIZON_ORDER.map((h) => horizonSummary(h, groups[h]));
     if (warn) head.push(el('span.card__check-warn', { text: '⚠', title: t('美股開盤時段：訊號降一級看') }));
     this.summary.replaceChildren(...head);
-    const rows = result.rows.map((row) =>
-      el(
-        'div.card__check-row',
-        { dataset: { state: row.state }, title: HINTS[row.id] ? HINTS[row.id]() : '' },
-        el('span.card__check-mark', { text: MARK[row.state] || '–' }),
-        el('span.card__check-name', { text: NAMES[row.id] ? NAMES[row.id]() : row.id }),
-        el('span.card__check-text', { text: describe(row) })
-      )
-    );
+    const rows = [];
+    for (const h of HORIZON_ORDER) {
+      const list = result.rows.filter((row) => row.horizon === h);
+      if (!list.length) continue;
+      rows.push(el('div.card__check-group', { text: HORIZON_HEADING[h]() }));
+      for (const row of list) {
+        rows.push(
+          el(
+            'div.card__check-row',
+            { dataset: { state: row.state }, title: HINTS[row.id] ? HINTS[row.id]() : '' },
+            el('span.card__check-mark', { text: MARK[row.state] || '–' }),
+            el('span.card__check-name', { text: NAMES[row.id] ? NAMES[row.id]() : row.id }),
+            el('span.card__check-text', { text: describe(row) })
+          )
+        );
+      }
+    }
     if (stamp) rows.push(el('div.card__check-stamp', { text: t('{time} 更新 · 不是買賣訊號', { time: stamp }) }));
     this.rows.replaceChildren(...rows);
   }

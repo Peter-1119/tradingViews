@@ -16,6 +16,9 @@ import {
   readSession,
   readTrend,
   evaluate,
+  HORIZONS,
+  HORIZON_ORDER,
+  CONDITIONS,
 } from '../renderer/checklist.js';
 
 let passed = 0;
@@ -199,6 +202,23 @@ await test('evaluate: every condition gets a row, n/a is not counted, a throw is
   assert.equal(counted, r.rows.filter((x) => x.state !== 'na').length);
   const broken = evaluate({ now: Date.UTC(2026, 10, 28, 3), price: 100, bars: null, oi });
   assert.ok(broken.rows.every((x) => ['na', 'neutral', 'bull', 'bear'].includes(x.state)));
+});
+
+await test('evaluate: each horizon is counted on its own, and the horizons add up to the total', () => {
+  for (const [id] of CONDITIONS) assert.ok(HORIZON_ORDER.includes(HORIZONS[id]), id);
+  const { bars, oi } = tape();
+  const r = evaluate({ now: Date.UTC(2026, 10, 26, 3), price: 100, bars, oi });
+  assert.ok(r.rows.every((x) => x.horizon === HORIZONS[x.id]));
+  for (const state of ['bull', 'neutral', 'bear']) {
+    const sum = HORIZON_ORDER.reduce((s, h) => s + r.groups[h][state], 0);
+    assert.equal(sum, r.counts[state], state);
+  }
+  // A Thursday is a mid-horizon bear, and leaves the short count alone.
+  const thu = r.rows.find((x) => x.id === 'session');
+  assert.equal(thu.state, 'bear');
+  assert.ok(r.groups.mid.bear >= 1);
+  const short = r.rows.filter((x) => x.horizon === 'short' && x.state === 'bear').length;
+  assert.equal(r.groups.short.bear, short);
 });
 
 console.log('');

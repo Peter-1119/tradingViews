@@ -29,6 +29,13 @@
  *            so the rest is read with care then.
  *   trend    Price against the 1h and 4h 20-bar averages.
  *
+ * The rows read different spans of time, and so different traders: a flush
+ * is the last fifteen minutes, the crowd is ranked against thirty days. Their
+ * votes are not added together; each row belongs to a horizon (HORIZONS) and
+ * each horizon is counted on its own, so a fifteen-minute read and a
+ * thirty-day one neither cancel nor pile up. Short decides a five-minute
+ * trade; mid and long are the background it is taken against.
+ *
  * evaluate() is pure: the card gathers the inputs (cardview.loadChecklist)
  * and draws the rows.
  */
@@ -279,6 +286,24 @@ export function readTrend({ price, h1, h4 }, R = RULES) {
   return { state: 'neutral', key: 'trendMixed', facts };
 }
 
+/** The horizons, shortest first, and the span each row reads. */
+export const HORIZON_ORDER = Object.freeze(['short', 'mid', 'long']);
+export const HORIZONS = Object.freeze({
+  // 15 minutes to an hour
+  liq: 'short',
+  flow: 'short',
+  spot: 'short',
+  cb: 'short',
+  flush: 'short',
+  // 4 hours to a day
+  top: 'mid',
+  funding: 'mid',
+  trend: 'mid',
+  session: 'mid',
+  // 30 days
+  crowd: 'long',
+});
+
 export const CONDITIONS = Object.freeze([
   ['liq', readLiq],
   ['flow', readFlow],
@@ -293,12 +318,15 @@ export const CONDITIONS = Object.freeze([
 ]);
 
 /**
- * Every condition, and the count of each state (n/a left out).
- * @returns {{rows: {id, state, key, facts}[], counts: {bull, neutral, bear}, warn: boolean}}
+ * Every condition, and the count of each state (n/a left out), per horizon
+ * and in all.
+ * @returns {{rows: {id, horizon, state, key, facts}[], counts: {bull, neutral, bear},
+ *   groups: {short, mid, long: {bull, neutral, bear}}, warn: boolean}}
  */
 export function evaluate(input, R = RULES) {
   const rows = [];
   const counts = { bull: 0, neutral: 0, bear: 0 };
+  const groups = Object.fromEntries(HORIZON_ORDER.map((h) => [h, { bull: 0, neutral: 0, bear: 0 }]));
   let warn = false;
   for (const [id, fn] of CONDITIONS) {
     let r;
@@ -308,10 +336,14 @@ export function evaluate(input, R = RULES) {
       r = { state: 'na', key: 'error' };
     }
     if (r.warn) warn = true;
-    if (counts[r.state] !== undefined) counts[r.state]++;
-    rows.push({ id, ...r });
+    const horizon = HORIZONS[id];
+    if (counts[r.state] !== undefined) {
+      counts[r.state]++;
+      groups[horizon][r.state]++;
+    }
+    rows.push({ id, horizon, ...r });
   }
-  return { rows, counts, warn };
+  return { rows, counts, groups, warn };
 }
 
 export const fmt = { pct, usd };

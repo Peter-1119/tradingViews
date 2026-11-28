@@ -6,7 +6,7 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
-- **Checklist**: a panel counting how many of ten conditions are bullish, neutral and bearish on five-minute bars (liquidation-pool reaction, opening or closing, spot following, Coinbase premium, the crowd, top traders, flushes, funding, session, trend), each row with its rule. Not a signal; a list to check before acting.
+- **Checklist**: a panel counting how many of ten conditions are bullish and bearish on five-minute bars (liquidation-pool reaction, opening or closing, spot following, Coinbase premium, the crowd, top traders, flushes, funding, session, trend), each row with its rule. The rows are counted per horizon, short (15 minutes to an hour), mid (4 hours to a day) and long (30 days), not added together, since each span is set by different traders. Not a signal; a list to check before acting.
 - **Liquidations, Coinglass-like model**: the estimated levels can now be built the way Coinglass's "Model 2, 7d" heatmap is, from Binance, Bybit and OKX over seven days with nothing taken off when open interest falls. Against a table of that heatmap for BTC it matched with a correlation of 0.90; the conservative model, still the default, came to 0.44. Chosen in the liquidations menu.
 - Closing a card from the taskbar no longer takes it off screen. An alert's flash gives the card a taskbar button for a while, and "Close window" on it (or Alt+F4) closed the card's window although the card was still saved, so it came back at the next launch. It now just dismisses the alert; cards still close from their own ×.
 - Up to 1,000 drawings of each kind per symbol, up from 60. Past 60, a new line was dropped without a word and seemed not to draw.
