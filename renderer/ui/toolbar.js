@@ -14,6 +14,12 @@
  *
  * The rail overlays the chart instead of taking layout width, so it costs zero
  * pixels when idle and the chart never reflows as it appears.
+ *
+ * Drawing tools sit on the rail one click away; they are armed and used over
+ * and over. The display layers -- some twenty of them -- are grouped by what
+ * they show (CATEGORIES): each group is one rail button that opens a panel
+ * listing its layers by name, lit when any of them is on. A layer with
+ * options opens its menu from there, with a way back to the group.
  */
 
 import { el } from '../util.js';
@@ -91,6 +97,47 @@ const ICONS = {
     + ' font-family="Segoe UI, sans-serif" fill="currentColor" stroke="none">OI</text>',
 };
 
+/** The group buttons' icons. */
+const CATEGORY_ICONS = {
+  // Price levels: lines across, one marked.
+  levels: '<path d="M1.5 3h11"/><path d="M1.5 7h7.5"/><path d="M1.5 11h11"/><circle cx="11" cy="7" r="1.5"/>',
+  // Indicators: a line wandering between bounds.
+  indicators: '<path d="M1.5 2.5h11" stroke-width="0.8" stroke-dasharray="1.5 1.5"/>'
+    + '<path d="M1.5 11.5h11" stroke-width="0.8" stroke-dasharray="1.5 1.5"/>'
+    + '<path d="M1.5 9c2-4.5 3.5-4.5 5.5-1s3.5 2.5 5.5-2.5" stroke-width="1.3"/>',
+  // Volume and order flow: bars of different heights.
+  orderflow: '<path d="M2.5 12.5V8M5.5 12.5V3.5M8.5 12.5V9.5M11.5 12.5V6" stroke-width="2"/>',
+  // Positioning: a stack of coins.
+  positions: '<ellipse cx="7" cy="3.8" rx="4.8" ry="1.8"/><path d="M2.2 3.8v3c0 1 2.1 1.8 4.8 1.8s4.8-.8 4.8-1.8v-3"/>'
+    + '<path d="M2.2 6.8v3c0 1 2.1 1.8 4.8 1.8s4.8-.8 4.8-1.8v-3"/>',
+};
+
+/**
+ * The display layers by what they show. Every tool with a `cat` is listed in
+ * its group's panel instead of on the rail, in the order of `tools`.
+ */
+export const CATEGORIES = [
+  {
+    id: 'levels',
+    label: t('價位與結構'),
+    hint: t('價位與結構：成交量分布、大週期疊圖、開盤價、高低點'),
+    tools: ['vp', 'htf', 'opens', 'hilo'],
+  },
+  { id: 'indicators', label: t('技術指標'), hint: t('技術指標：布林通道、RSI、MACD'), tools: ['boll', 'rsi', 'macd'] },
+  {
+    id: 'orderflow',
+    label: t('量能與買賣力道'),
+    hint: t('量能與買賣力道：成交量、CVD、足跡圖、大單與倉位判讀、掛單牆、Coinbase 溢價'),
+    tools: ['volume', 'cvd', 'footprint', 'flow', 'walls', 'cb'],
+  },
+  {
+    id: 'positions',
+    label: t('籌碼與衍生品'),
+    hint: t('籌碼與衍生品：未平倉量、多空比、清算、條件檢查'),
+    tools: ['oi', 'ls', 'liq', 'check'],
+  },
+];
+
 export const TOOLS = [
   { id: 'cursor', label: t('游標'), hint: t('游標(雙擊加水平線、Shift 拖曳量測)') },
   { id: 'level', label: t('水平線'), hint: t('水平支撐壓力線:點一下放線') },
@@ -101,6 +148,7 @@ export const TOOLS = [
   { id: 'rect', label: t('矩形'), hint: t('矩形區間:拖曳畫出。拖邊框移動、拖角調整、雙擊內部刪除') },
   {
     id: 'vp',
+    cat: 'levels',
     label: t('成交量分布'),
     hint: t('成交量分布(點一下選模式)'),
     // Not a drawing mode -- a display layer with several variants, so it opens
@@ -132,6 +180,7 @@ export const TOOLS = [
   },
   {
     id: 'htf',
+    cat: 'levels',
     label: t('大週期疊圖'),
     hint: t('把最近 50 根大週期 K 棒（1H / 4H / 1D / 1W）疊在小週期圖上，未收盤的那根會跟著跳（點一下選週期）。只在比它小的週期顯示'),
     toggle: true,
@@ -145,6 +194,7 @@ export const TOOLS = [
   },
   {
     id: 'opens',
+    cat: 'levels',
     label: t('開盤價'),
     hint: t('日開 / 週開 / 月開，也可看昨日開 / 前週開 / 前月開（點一下選分界時區）'),
     toggle: true,
@@ -163,6 +213,7 @@ export const TOOLS = [
   },
   {
     id: 'hilo',
+    cat: 'levels',
     label: t('高低點'),
     hint: t('日 / 週 / 月的高低點（分界時區跟開盤價相同）'),
     toggle: true,
@@ -175,6 +226,7 @@ export const TOOLS = [
   },
   {
     id: 'volume',
+    cat: 'orderflow',
     label: t('成交量'),
     hint: t('成交量：主動買／賣拆分或跟 K 棒同色、疊在 K 線圖底部或獨立副圖，與縮量標示'),
     toggle: true,
@@ -201,6 +253,7 @@ export const TOOLS = [
   },
   {
     id: 'footprint',
+    cat: 'orderflow',
     label: t('足跡圖'),
     hint: t('足跡圖：每根 K 棒裡各價位的主動賣（左）和主動買（右）。K 棒夠寬時顯示數字，底下是 Delta（買 − 賣）'),
     toggle: true,
@@ -215,10 +268,11 @@ export const TOOLS = [
     ],
   },
   // Hidden on spot cards: there is no open interest to show.
-  { id: 'oi', label: t('未平倉量'), hint: t('未平倉量 (OI) 副圖，約每 3 秒更新'), toggle: true },
+  { id: 'oi', cat: 'positions', label: t('未平倉量'), hint: t('未平倉量 (OI) 副圖，約每 3 秒更新'), toggle: true },
   // Hidden on spot cards too: the exchange keeps these for perpetuals only.
   {
     id: 'ls',
+    cat: 'positions',
     label: t('多空比'),
     hint: t('多空比副圖（幣安公開數據，每 5 分鐘更新，最多 30 天）：做多占比與散戶的 7 天基準帶，底部柱子是價格解釋不了的散戶偏多／偏空'),
     toggle: true,
@@ -236,6 +290,7 @@ export const TOOLS = [
   },
   {
     id: 'boll',
+    cat: 'indicators',
     label: t('布林通道'),
     hint: t('布林通道（疊在 K 線上）：中線是收盤價的簡單均線，上下軌是中線加減幾倍標準差，算法與 TradingView 相同，即時更新'),
     toggle: true,
@@ -255,6 +310,7 @@ export const TOOLS = [
   },
   {
     id: 'rsi',
+    cat: 'indicators',
     label: 'RSI',
     hint: t('RSI 副圖（Wilder 平滑，與 TradingView 相同）：70 以上偏熱、30 以下偏冷，即時更新'),
     toggle: true,
@@ -269,6 +325,7 @@ export const TOOLS = [
   },
   {
     id: 'flow',
+    cat: 'orderflow',
     label: t('大單與倉位判讀'),
     hint: t('大單：同一毫秒的主動成交合併成一張單，依該幣種自己的排名標出最大的那些（泡泡，綠買紅賣）。倉位判讀（永續）：用主動淨量與 OI 變化判斷新多、新空、空補、多平'),
     toggle: true,
@@ -292,6 +349,7 @@ export const TOOLS = [
   },
   {
     id: 'liq',
+    cat: 'positions',
     label: t('清算'),
     hint: t('清算：▼ 多單被強平（被迫賣出）、▲ 空單被強平（被迫買進），Binance、Bybit、OKX 一起記錄。右側是估計的清算區：還沒被清掉的槓桿大概會在哪裡爆，標出上下最大的一塊'),
     toggle: true,
@@ -311,6 +369,7 @@ export const TOOLS = [
   },
   {
     id: 'walls',
+    cat: 'orderflow',
     label: t('掛單牆'),
     hint: t('掛單牆：掛單簿裡比附近價位大很多的掛單，畫成價位線（綠買紅賣）。消失時標記：✕ 價格沒到就撤單，● 被成交吃掉'),
     toggle: true,
@@ -326,13 +385,15 @@ export const TOOLS = [
   },
   {
     id: 'check',
+    cat: 'positions',
     label: t('條件檢查'),
     hint: t('條件檢查：清算區反應、開平倉、現貨、Coinbase 溢價、散戶和大戶、爆量、資金費率、時段、趨勢，各自看漲、中性或看跌（5 分 K）。不是買賣訊號'),
     toggle: true,
   },
-  { id: 'macd', label: 'MACD', hint: t('MACD 副圖 (12, 26, 9)：快慢線與柱狀圖，即時更新'), toggle: true },
+  { id: 'macd', cat: 'indicators', label: 'MACD', hint: t('MACD 副圖 (12, 26, 9)：快慢線與柱狀圖，即時更新'), toggle: true },
   {
     id: 'cvd',
+    cat: 'orderflow',
     label: 'CVD',
     hint: t('CVD 副圖：主動買入減主動賣出的累加（USDT），看買賣力道是否跟著價格走，即時更新'),
     toggle: true,
@@ -346,6 +407,7 @@ export const TOOLS = [
   },
   {
     id: 'cb',
+    cat: 'orderflow',
     label: t('Coinbase 溢價'),
     hint: t('Coinbase 副圖：美國現貨有沒有在買。柱子是 Coinbase 美元價比 Binance 現貨高（綠）或低（紅）多少，已扣掉 USDT 對美元的偏差；藍線是 Coinbase 主動買減主動賣的累加（CVD）'),
     toggle: true,
@@ -361,7 +423,7 @@ export const TOOLS = [
 function icon(name) {
   return `<svg viewBox="0 0 14 14" width="14" height="14" fill="none"
     stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
-    stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
+    stroke-linejoin="round">${ICONS[name] || CATEGORY_ICONS[name] || ''}</svg>`;
 }
 
 export class Toolbar {
@@ -371,25 +433,40 @@ export class Toolbar {
   constructor({ active = 'cursor', onSelect }) {
     this.active = active;
     this.onSelect = onSelect;
+    /** Tool id -> its rail button, or its row in a group's panel. */
     this.buttons = new Map();
+    /** Menu id (a tool's, or a group's panel) -> {root, items, refresh}. */
     this.menus = new Map();
+    /** Group id -> its rail button. */
+    this.groups = new Map();
     this.openMenuId = null;
-    this.root = el(
-      'div.card__rail',
-      {},
-      TOOLS.map((tool) => {
-        const button = el('button.card__rail-btn', {
-          type: 'button',
-          title: tool.hint,
-          html: icon(tool.id),
-          class: tool.id === active ? 'is-active' : '',
-          onclick: () => (tool.menu ? this.toggleMenu(tool.id) : onSelect(tool.id)),
-        });
-        this.buttons.set(tool.id, button);
-        if (tool.menu) this.menus.set(tool.id, this.buildMenu(tool));
-        return button;
-      })
-    );
+    const direct = TOOLS.filter((tool) => !tool.cat).map((tool) => {
+      const button = el('button.card__rail-btn', {
+        type: 'button',
+        title: tool.hint,
+        html: icon(tool.id),
+        class: tool.id === active ? 'is-active' : '',
+        onclick: () => (tool.menu ? this.toggleMenu(tool.id) : onSelect(tool.id)),
+      });
+      this.buttons.set(tool.id, button);
+      if (tool.menu) this.menus.set(tool.id, this.buildMenu(tool));
+      return button;
+    });
+    // Groups and tools share the menu map, so a group's id must not be a tool's.
+    const groups = CATEGORIES.map((cat) => {
+      if (TOOLS.some((tool) => tool.id === cat.id)) throw new Error(`toolbar group id ${cat.id} is also a tool id`);
+      const button = el('button.card__rail-btn.card__rail-group', {
+        type: 'button',
+        title: cat.hint,
+        html: icon(cat.id),
+        onclick: () => this.toggleMenu(cat.id),
+      });
+      this.groups.set(cat.id, button);
+      this.menus.set(cat.id, this.buildGroup(cat));
+      for (const tool of TOOLS) if (tool.cat === cat.id && tool.menu) this.menus.set(tool.id, this.buildMenu(tool, cat));
+      return button;
+    });
+    this.root = el('div.card__rail', {}, [...direct, el('div.card__rail-sep'), ...groups]);
     for (const menu of this.menus.values()) this.root.append(menu.root);
 
     // Any press outside an open menu closes it. Capture phase, so a click on
@@ -397,7 +474,7 @@ export class Toolbar {
     this.onOutside = (event) => {
       if (!this.openMenuId) return;
       const menu = this.menus.get(this.openMenuId);
-      const button = this.buttons.get(this.openMenuId);
+      const button = this.anchorOf(this.openMenuId);
       if (menu.root.contains(event.target) || button.contains(event.target)) return;
       this.closeMenu();
     };
@@ -410,12 +487,55 @@ export class Toolbar {
 
   /* ------------------------------------------------------------- menus */
 
-  buildMenu(tool) {
+  /**
+   * A group's panel: its layers by name, each lit while on. A layer with
+   * options opens its menu (in the panel's place); one without toggles where
+   * it is, and the panel stays open for the next.
+   */
+  buildGroup(cat) {
+    const listed = TOOLS.filter((tool) => tool.cat === cat.id);
+    if (listed.length !== cat.tools.length || listed.some((tool) => !cat.tools.includes(tool.id))) {
+      throw new Error(`toolbar group ${cat.id}: its tools list and the tools tagged with it differ`);
+    }
+    const rows = cat.tools.map((id) => TOOLS.find((tool) => tool.id === id)).map((tool) => {
+      const row = el(
+        'button.card__rail-group-item',
+        {
+          type: 'button',
+          title: tool.hint,
+          onclick: () => (tool.menu ? this.toggleMenu(tool.id) : this.onSelect(tool.id)),
+        },
+        el('span.card__rail-group-icon', { html: icon(tool.id) }),
+        el('span.card__rail-group-label', { text: tool.label }),
+        el('span.card__rail-group-more', { text: tool.menu ? '›' : '' })
+      );
+      this.buttons.set(tool.id, row);
+      return row;
+    });
+    const root = el('div.card__rail-menu.card__rail-panel', { hidden: true }, [
+      el('div.card__rail-panel-title', { text: cat.label }),
+      ...rows,
+    ]);
+    return { root, items: new Map(), refresh: () => {} };
+  }
+
+  /** A tool's options; `cat` is the group it was opened from, for a way back. */
+  buildMenu(tool, cat = null) {
     const items = new Map();
+    const back = cat
+      ? [
+          el('button.card__rail-menu-back', {
+            type: 'button',
+            text: `‹ ${cat.label}`,
+            onclick: () => this.toggleMenu(cat.id),
+          }),
+          el('div.card__rail-panel-title', { text: tool.label }),
+        ]
+      : [];
     const root = el(
       'div.card__rail-menu',
       { hidden: true },
-      tool.menu.map((option) => {
+      back.concat(tool.menu.map((option) => {
         if (option.heading) return el('div.card__rail-menu-heading', { text: option.heading });
         const item = el('button.card__rail-menu-item', {
           type: 'button',
@@ -428,7 +548,7 @@ export class Toolbar {
         item.dataset.group = option.group || '';
         items.set(option.value, item);
         return item;
-      })
+      }))
     );
     const refresh = () => {
       for (const option of tool.menu) {
@@ -446,7 +566,7 @@ export class Toolbar {
     }
     this.closeMenu();
     const menu = this.menus.get(id);
-    const button = this.buttons.get(id);
+    const button = this.anchorOf(id);
     menu.refresh();
     menu.root.hidden = false;
     this.openMenuId = id;
@@ -459,6 +579,22 @@ export class Toolbar {
     const railTop = this.root.offsetTop;
     const room = (chart ? chart.clientHeight : 0) - railTop - menu.root.offsetHeight - 4;
     menu.root.style.top = `${Math.max(-railTop + 4, Math.min(button.offsetTop, room))}px`;
+  }
+
+  /** The rail button a menu opens from: the tool's own, or its group's. */
+  anchorOf(id) {
+    if (this.groups.has(id)) return this.groups.get(id);
+    const tool = TOOLS.find((x) => x.id === id);
+    return tool && tool.cat ? this.groups.get(tool.cat) : this.buttons.get(id);
+  }
+
+  /** A group lights up while any of its (shown) layers is on, and hides when all are hidden. */
+  refreshGroup(cat) {
+    const group = this.groups.get(cat);
+    if (!group) return;
+    const rows = TOOLS.filter((x) => x.cat === cat).map((x) => this.buttons.get(x.id));
+    group.classList.toggle('is-on', rows.some((row) => !row.hidden && row.classList.contains('is-on')));
+    group.hidden = rows.every((row) => row.hidden);
   }
 
   closeMenu() {
@@ -512,12 +648,16 @@ export class Toolbar {
   setToggled(id, on) {
     const button = this.buttons.get(id);
     if (button) button.classList.toggle('is-on', !!on);
+    const tool = TOOLS.find((x) => x.id === id);
+    if (tool && tool.cat) this.refreshGroup(tool.cat);
   }
 
   /** Take a button off the rail, e.g. OI on a spot card. */
   setHidden(id, hidden) {
     const button = this.buttons.get(id);
     if (button) button.hidden = !!hidden;
+    const tool = TOOLS.find((x) => x.id === id);
+    if (tool && tool.cat) this.refreshGroup(tool.cat);
   }
 
   setActive(id) {

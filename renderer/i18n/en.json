@@ -968,5 +968,14 @@
   "布林通道（疊在 K 線上）：中線是收盤價的簡單均線，上下軌是中線加減幾倍標準差，算法與 TradingView 相同，即時更新": "Bollinger Bands (over the candles): the middle line is the simple average of the closes, the bands that line plus and minus a number of standard deviations, computed as TradingView does, updated live",
   "顯示布林通道": "Show Bollinger Bands",
   "長度": "Length",
-  "標準差倍數": "Standard deviations"
+  "標準差倍數": "Standard deviations",
+  "價位與結構": "Levels and structure",
+  "價位與結構：成交量分布、大週期疊圖、開盤價、高低點": "Levels and structure: volume profile, higher-timeframe overlay, opens, highs / lows",
+  "技術指標": "Indicators",
+  "技術指標：布林通道、RSI、MACD": "Indicators: Bollinger Bands, RSI, MACD",
+  "量能與買賣力道": "Volume and order flow",
+  "量能與買賣力道：成交量、足跡圖、CVD、大單與倉位判讀、掛單牆、Coinbase 溢價": "Volume and order flow: volume, footprint, CVD, big orders and the position read, order walls, Coinbase premium",
+  "籌碼與衍生品": "Positioning and derivatives",
+  "籌碼與衍生品：未平倉量、多空比、清算、條件檢查": "Positioning and derivatives: open interest, long / short ratio, liquidations, checklist",
+  "量能與買賣力道：成交量、CVD、足跡圖、大單與倉位判讀、掛單牆、Coinbase 溢價": "Volume and order flow: volume, CVD, footprint, big orders and the position read, order walls, Coinbase premium"
 }

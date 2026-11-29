@@ -59,7 +59,18 @@ The **Bollinger Bands** icon (a line between two curving bands) opens a menu: Of
 
 ## The toolbar
 
-Hover the card and a toolbar slides out on the left: cursor, horizontal line, trend line, price alert, measure, Fib retracement, rectangle, volume profile, fixed range volume profile, hide drawings, higher-timeframe overlay, opens, highs / lows, volume, footprint, OI, long / short ratio, Bollinger Bands, RSI, big orders, liquidations, order walls, MACD, CVD and the Coinbase premium (OI and the long / short ratio are perpetual-only and hidden on spot cards). Click a drawing tool again to deselect it; `Esc` always returns to the cursor and cancels a half-drawn line.
+Hover the card and a toolbar slides out on the left. The drawing tools are on it one click away: cursor, horizontal line, trend line, price alert, measure, Fib retracement, rectangle, fixed range volume profile and hide drawings. Click a drawing tool again to deselect it; `Esc` always returns to the cursor and cancels a half-drawn line.
+
+Below a short divider, four group buttons (a small mark in the corner) hold the display layers. Each opens a panel listing its layers by name; a layer that is on is lit, and so is its group's button.
+
+| Group | Layers |
+| --- | --- |
+| Levels and structure | volume profile, higher-timeframe overlay, opens, highs / lows |
+| Indicators | Bollinger Bands, RSI, MACD |
+| Volume and order flow | volume, CVD, footprint, big orders and the position read, order walls, Coinbase premium |
+| Positioning and derivatives | open interest, long / short ratio, liquidations, checklist |
+
+A layer without options (MACD, OI, the checklist) switches on or off where it is, and the panel stays open for the next. A layer with options (marked ›) opens its menu in the panel's place, with ‹ at the top to go back to the group. Open interest and the long / short ratio are perpetual-only and hidden on spot cards.
 
 - The toolbar follows the same rule as the title bar: it shows while the mouse is over the card and fades when it leaves. There is no separate "near the left edge" rule, because a card this small should not have two ways to summon its controls, and the outermost 20px of a translucent card is the hardest place to aim.
 - It overlays the chart and takes no width when idle. Once you pick a tool, its icon stays visible after the rest fades, so you can tell you are still in drawing mode.
