@@ -1,6 +1,6 @@
-// RSI and MACD (renderer/indicators.js).
+// RSI, MACD and Bollinger Bands (renderer/indicators.js).
 import assert from 'node:assert/strict';
-import { Rsi, Macd, Track } from '../renderer/indicators.js';
+import { Rsi, Macd, Bollinger, Track } from '../renderer/indicators.js';
 
 let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); console.log('  ok   ' + name); pass++; } catch (e) { console.log('  FAIL ' + name + '\n       ' + e.message); fail++; } };
@@ -58,10 +58,55 @@ t('MACD matches EMA(12) - EMA(26) and its EMA(9)', () => {
   });
 });
 
+// TradingView's ta.sma and ta.stdev (population, the built-in's default).
+function refBoll(c, n, k) {
+  return c.map((_, i) => {
+    if (i + 1 < n) return { basis: NaN, upper: NaN, lower: NaN };
+    const w = c.slice(i + 1 - n, i + 1);
+    const m = w.reduce((a, b) => a + b, 0) / n;
+    const sd = Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / n);
+    return { basis: m, upper: m + k * sd, lower: m - k * sd };
+  });
+}
+
+t('Bollinger matches SMA ± k population standard deviations, warm-up included', () => {
+  const c = Array.from(walk(500));
+  for (const [n, k] of [[20, 2], [10, 1.5], [50, 3]]) {
+    const ref = refBoll(c, n, k);
+    const b = new Bollinger(n, k);
+    c.forEach((v, i) => {
+      const p = b.push(v);
+      for (const key of ['basis', 'upper', 'lower']) assert.ok(near(p[key], ref[i][key]), `${n}/${k} ${key} ${i}`);
+    });
+    assert.ok(Number.isNaN(ref[n - 2].basis) && !Number.isNaN(ref[n - 1].basis), 'first value at bar n');
+  }
+});
+
+t('Bollinger keeps its digits on a large price with a small spread', () => {
+  // 60,000 moving by cents: running sums of x and x² would cancel here.
+  const c = Array.from({ length: 5000 }, (_, i) => 60000 + Math.sin(i / 3) * 0.05);
+  const b = new Bollinger(20, 2);
+  let p;
+  for (const v of c) p = b.push(v);
+  const ref = refBoll(c, 20, 2).at(-1);
+  assert.ok(Math.abs(p.upper - p.lower - (ref.upper - ref.lower)) < 1e-9);
+});
+
+t('Bollinger: flat prices give one line, peek leaves the window alone', () => {
+  const flat = new Track(() => new Bollinger(20, 2)).compute(close(new Array(30).fill(10)));
+  assert.deepEqual(flat.at(-1), { basis: 10, upper: 10, lower: 10 });
+  const b = new Bollinger(3, 2);
+  [1, 2, 3].forEach((v) => b.push(v));
+  const before = b.peek(4);
+  b.peek(100);
+  assert.deepEqual(b.peek(4), before);
+  assert.equal(before.basis, 3);
+});
+
 t('live updates equal a full recompute, tick by tick and across new bars', () => {
   const c = walk(400);
   const bars = close(c.subarray(0, 300));
-  for (const make of [() => new Rsi(14), () => new Macd()]) {
+  for (const make of [() => new Rsi(14), () => new Macd(), () => new Bollinger(20, 2)]) {
     const live = new Track(make);
     live.compute(bars);
     const grown = bars.slice();
@@ -73,7 +118,7 @@ t('live updates equal a full recompute, tick by tick and across new bars', () =>
         else grown[grown.length - 1] = { time: i * 60, close: c[i] * k };
         const got = live.next(grown, isNew);
         const want = new Track(make).compute(grown).at(-1);
-        const pick = (v) => (typeof v === 'number' ? [v] : [v.macd, v.signal, v.hist]);
+        const pick = (v) => (typeof v === 'number' ? [v] : 'basis' in v ? [v.basis, v.upper, v.lower] : [v.macd, v.signal, v.hist]);
         pick(got).forEach((g, j) => assert.ok(near(g, pick(want)[j]), `bar ${i}`));
       }
     }

@@ -32,6 +32,7 @@ import { TradePrimitive } from './trade/trade-primitive.js';
 import { LivePricePrimitive } from './live-price-primitive.js';
 import { VolumePane, SqueezeBandsPrimitive, OVERLAY_SHARE } from './volume-pane.js';
 import { RsiPane, MacdPane, CvdPane } from './oscillator-pane.js';
+import { BollingerOverlay } from './bollinger-overlay.js';
 import { CoinbasePane } from './coinbase-pane.js';
 import { FlowPrimitive } from './flow-primitive.js';
 import { WallsPrimitive } from './walls-primitive.js';
@@ -379,6 +380,9 @@ export class CardChart {
     this.showOI = false;
     /** Panes under the rest: RSI period (null = off), MACD on/off, CVD anchor (null = off). */
     this.indicatorOpts = { rsi: null, macd: false, cvd: null };
+    /** Bollinger Bands over the candles: {period, mult} or null = off. */
+    this.bollOpts = null;
+    this.boll = null;
     this.rsi = null;
     this.macd = null;
     this.cvd = null;
@@ -666,6 +670,28 @@ export class CardChart {
     this.syncSubPanes();
   }
 
+  /** Bollinger Bands: {period, mult}, or null for off. */
+  setBollinger(opts) {
+    const next = opts && opts.period > 0 && opts.mult > 0 ? { period: opts.period, mult: opts.mult } : null;
+    const prev = this.bollOpts;
+    if (next === prev || (next && prev && next.period === prev.period && next.mult === prev.mult)) return;
+    this.bollOpts = next;
+    this.syncBollinger();
+  }
+
+  /**
+   * The bands rebuilt from the options: on the price pane, so not part of
+   * syncSubPanes, but hidden on a mini card like the panes are.
+   */
+  syncBollinger() {
+    if (this.boll) this.boll.destroy();
+    this.boll = null;
+    if (!this.bollOpts || this.compact || !this.priceSeries) return;
+    this.boll = new BollingerOverlay(this, this.bollOpts);
+    if (this.paused) this.dirtyWhilePaused = true;
+    else this.boll.render();
+  }
+
   /**
    * Pane heights, recomputed whenever we resize or the sub-panes change.
    *
@@ -782,6 +808,7 @@ export class CardChart {
 
     this.priceSeries.update(this.toPricePoint(bar));
     if (this.volume) this.volume.update(bar, isNew);
+    if (this.boll) this.boll.update(bar, isNew);
     // From the state carried over the closed bars: a few multiplications.
     if (this.rsi) this.rsi.update(bar, isNew);
     if (this.macd) this.macd.update(bar, isNew);
@@ -831,6 +858,7 @@ export class CardChart {
       return;
     }
     this.priceSeries.setData(this.bars.map((b) => this.toPricePoint(b)));
+    if (this.boll) this.boll.render();
     if (this.volume) this.volume.render();
     if (this.oiSeries) {
       this.oiSeries.setData(this.oiSeriesData());
@@ -1000,9 +1028,13 @@ export class CardChart {
     // 2.3M, flat along the bottom. Clear them, swap the price series in the
     // (now empty) top pane, and rebuild them underneath from the data held.
     this.clearSubPanes();
+    // The bands too: built again after the new price series, so they draw over it.
+    if (this.boll) this.boll.destroy();
+    this.boll = null;
     this.chart.removeSeries(this.priceSeries);
     this.levels.clear();
     this.createPriceSeries();
+    this.syncBollinger();
     this.render();
     this.syncSubPanes();
     this.setLevels(levels);
@@ -1772,6 +1804,7 @@ export class CardChart {
     this.compact = next;
     this.chart.timeScale().applyOptions({ visible: !next });
     this.syncSubPanes();
+    this.syncBollinger();
     if (next) {
       this.fitMini();
     } else {
@@ -1898,6 +1931,7 @@ export class CardChart {
     this.macd = null;
     this.cvd = null;
     this.cbPane = null;
+    this.boll = null;
     this.bars = [];
     this.oiData = [];
     this.lsData = [];

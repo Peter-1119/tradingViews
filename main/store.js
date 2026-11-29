@@ -255,6 +255,10 @@ function sanitizeCard(raw, index = 0) {
     showRsi: card.showRsi === true,
     rsiPeriod: pick(card.rsiPeriod, ['7', '14', '21'], '14'),
     showMacd: card.showMacd === true,
+    // Bollinger Bands over the candles: length and standard deviations.
+    showBoll: card.showBoll === true,
+    bollPeriod: pick(card.bollPeriod, ['10', '20', '50'], '20'),
+    bollMult: pick(card.bollMult, ['1.5', '2', '2.5', '3'], '2'),
     // The condition checklist panel (checklist.js), five-minute reads.
     showChecklist: card.showChecklist === true,
     // Cumulative volume delta pane; cvdAnchor: summed from the first bar

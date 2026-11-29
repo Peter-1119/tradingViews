@@ -963,5 +963,10 @@
   "中線 · 4 小時到 1 天": "Mid · 4 hours to a day",
   "長線 · 30 天": "Long · 30 days",
   "條件檢查（5 分 K），短、中、長線分開計：點一下固定展開": "Checklist (5m bars), short, mid and long counted apart: click to keep open",
-  "{h}：看漲 {b} · 中性 {n} · 看跌 {s}": "{h}: bullish {b} · neutral {n} · bearish {s}"
+  "{h}：看漲 {b} · 中性 {n} · 看跌 {s}": "{h}: bullish {b} · neutral {n} · bearish {s}",
+  "布林通道": "Bollinger Bands",
+  "布林通道（疊在 K 線上）：中線是收盤價的簡單均線，上下軌是中線加減幾倍標準差，算法與 TradingView 相同，即時更新": "Bollinger Bands (over the candles): the middle line is the simple average of the closes, the bands that line plus and minus a number of standard deviations, computed as TradingView does, updated live",
+  "顯示布林通道": "Show Bollinger Bands",
+  "長度": "Length",
+  "標準差倍數": "Standard deviations"
 }

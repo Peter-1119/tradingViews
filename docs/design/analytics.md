@@ -2,7 +2,7 @@
 
 # Analytics
 
-How the numbers on the chart are computed, and why that way: volume profiles, range alerts, thin volume, RSI and MACD, CVD, big orders and the position read, order walls, and liquidations. How to use each is in the [guide](../README.md#user-guide); the footprint has [its own page](footprint.md).
+How the numbers on the chart are computed, and why that way: volume profiles, range alerts, thin volume, RSI and MACD, Bollinger Bands, CVD, big orders and the position read, order walls, and liquidations. How to use each is in the [guide](../README.md#user-guide); the footprint has [its own page](footprint.md).
 
 ## Volume profiles
 
@@ -36,6 +36,14 @@ Volume has a long tail (a spike can be 10 to 50 times an ordinary bar), so "unde
 - In Python, lfilter beats numpy and pandas because it runs the loop in C instead of the interpreter. JavaScript has no interpreter loop to escape: V8 compiles the plain `for` loop to machine code. **A million closes, RSI and MACD together, take about 35 ms** (`scripts/test-indicators.mjs`). So there is no native DLL, which would also need rebuilding for every Electron upgrade.
 - Like lfilter's `zi` / `zf`, the filter state is carried. The full pass runs only when the bars are replaced (load, history, trim); after that each closed bar advances the state once, and each live tick only *peeks* at what the forming bar would give, a few multiplications, without committing it.
 - Each filter is seeded with the simple mean of its first n inputs, as TradingView's `ta.ema` / `ta.rsi` are, and the tests compare the live values with a full recompute tick by tick.
+
+## Bollinger Bands
+
+The middle line is the simple mean of the last n closes and the bands are that mean ± k standard deviations, with the **population** deviation (dividing by n), which is what TradingView's `ta.stdev` uses by default; the tests compare every value with that definition.
+
+- Not a recursive filter but a moving window, so `Bollinger` (in `indicators.js`) keeps the last n committed closes and sums over them again for each value, rather than keeping running sums of x and x². Those would drift over a long session and lose digits to cancellation: on a 60,000 price whose deviation is a few dollars, x² is about 3.6 × 10⁹ and the difference that matters is in its last digits. Twenty or fifty additions a tick cost nothing.
+- It uses the same commit-and-peek shape as RSI and MACD (`Track`): the closed bars' window is carried, and the forming bar's value is computed with its live close in place of the oldest one, without changing the window.
+- The bands are three line series on the price pane (`bollinger-overlay.js`), not a sub-pane, so they share the candles' scale. A chart-type switch rebuilds them after the new price series so they stay drawn over it.
 
 ## The crowd in context
 

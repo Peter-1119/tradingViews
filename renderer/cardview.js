@@ -671,6 +671,13 @@ export class CardView {
       this.onPatch({ showMacd: !this.card.showMacd });
       return;
     }
+    if (id === 'boll') {
+      // A length or a width turns the bands on too.
+      if (value.startsWith('len:')) this.onPatch({ showBoll: true, bollPeriod: value.slice(4) });
+      else if (value.startsWith('mult:')) this.onPatch({ showBoll: true, bollMult: value.slice(5) });
+      else this.onPatch({ showBoll: value === 'on' });
+      return;
+    }
     if (id === 'check') {
       this.onPatch({ showChecklist: !this.card.showChecklist });
       return;
@@ -1263,6 +1270,9 @@ export class CardView {
       macd: this.card.showMacd === true,
       cvd: this.card.showCvd ? this.card.cvdAnchor || 'none' : null,
     });
+    this.chart.setBollinger(
+      this.card.showBoll ? { period: Number(this.card.bollPeriod) || 20, mult: Number(this.card.bollMult) || 2 } : null
+    );
   }
 
   oiApplies() {
@@ -1819,6 +1829,9 @@ export class CardView {
     this.toolbar.setMenuValue('rsi', this.card.showRsi ? 'on' : 'off');
     this.toolbar.setMenuValue('rsi', `len:${this.card.rsiPeriod || '14'}`, 'len');
     this.toolbar.setToggled('macd', this.card.showMacd);
+    this.toolbar.setMenuValue('boll', this.card.showBoll ? 'on' : 'off');
+    this.toolbar.setMenuValue('boll', `len:${this.card.bollPeriod || '20'}`, 'len');
+    this.toolbar.setMenuValue('boll', `mult:${this.card.bollMult || '2'}`, 'mult');
     this.toolbar.setToggled('check', this.card.showChecklist === true);
     this.toolbar.setMenuValue('cvd', this.card.showCvd ? 'on' : 'off');
     this.toolbar.setMenuValue('cvd', `anchor:${this.card.cvdAnchor || 'none'}`, 'anchor');
@@ -4023,6 +4036,9 @@ export class CardView {
         next.showRsi !== prev.showRsi ||
         next.rsiPeriod !== prev.rsiPeriod ||
         next.showMacd !== prev.showMacd ||
+        next.showBoll !== prev.showBoll ||
+        next.bollPeriod !== prev.bollPeriod ||
+        next.bollMult !== prev.bollMult ||
         next.showCvd !== prev.showCvd ||
         next.cvdAnchor !== prev.cvdAnchor
       ) {

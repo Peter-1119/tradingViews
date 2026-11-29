@@ -64,6 +64,10 @@ const ICONS = {
     + '<path d="M1.5 12.5h11" stroke-width="0.8" stroke-dasharray="1.5 1.5"/>',
   // Bubbles of two sizes: big orders.
   flow: '<circle cx="4.6" cy="9.2" r="2.6"/><circle cx="9.6" cy="5" r="3.4"/>',
+  // A middle line between two bands that widen and narrow with it.
+  boll: '<path d="M1.5 4.5c3-2.5 5-2.5 7 0s3 1.5 4-.5" stroke-width="1"/>'
+    + '<path d="M1.5 9.5c3 2.5 5 2.5 7 0s3-1.5 4 .5" stroke-width="1"/>'
+    + '<path d="M1.5 7c3-1 5-1 7 0s3 .5 4 0" stroke-width="1.4"/>',
   // A line between its two bounds, 70 and 30.
   rsi: '<path d="M1.5 4h11" stroke-width="1" stroke-dasharray="1.5 1.5"/><path d="M1.5 10h11" stroke-width="1" stroke-dasharray="1.5 1.5"/>'
     + '<path d="M1.5 9l2.5-5.5 3 6.5 2.5-5 3 2.5"/>',
@@ -228,6 +232,25 @@ export const TOOLS = [
       { heading: t('單位') },
       { value: 'unit:pct', group: 'unit', label: t('做多占比 %，含 7 天基準與價格調整') },
       { value: 'unit:ratio', group: 'unit', label: t('多空比（原始比值）') },
+    ],
+  },
+  {
+    id: 'boll',
+    label: t('布林通道'),
+    hint: t('布林通道（疊在 K 線上）：中線是收盤價的簡單均線，上下軌是中線加減幾倍標準差，算法與 TradingView 相同，即時更新'),
+    toggle: true,
+    menu: [
+      { value: 'off', label: t('關閉') },
+      { value: 'on', label: t('顯示布林通道') },
+      { heading: t('長度') },
+      { value: 'len:10', group: 'len', label: '10' },
+      { value: 'len:20', group: 'len', label: '20' },
+      { value: 'len:50', group: 'len', label: '50' },
+      { heading: t('標準差倍數') },
+      { value: 'mult:1.5', group: 'mult', label: '1.5' },
+      { value: 'mult:2', group: 'mult', label: '2' },
+      { value: 'mult:2.5', group: 'mult', label: '2.5' },
+      { value: 'mult:3', group: 'mult', label: '3' },
     ],
   },
   {

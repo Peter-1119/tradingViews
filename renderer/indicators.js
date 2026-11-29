@@ -1,5 +1,5 @@
 /**
- * RSI and MACD, as recursive filters with state.
+ * RSI, MACD and Bollinger Bands, as filters with state.
  *
  * Both are built from one-pole IIR filters -- an EMA is
  * `y[n] = a*x[n] + (1-a)*y[n-1]`, which is `scipy.signal.lfilter([a], [1, a-1], x)`
@@ -113,6 +113,56 @@ export class Macd {
 }
 
 /**
+ * Bollinger Bands: the simple mean of the last `period` closes, and that mean
+ * plus and minus `mult` standard deviations -- TradingView's built-in, whose
+ * ta.stdev is the population one (divides by n, not n - 1).
+ *
+ * Not a recursive filter: a moving window. The window is short (20 closes by
+ * default), so each value is summed over it again rather than kept as running
+ * sums of x and x²: those would drift over a long session and lose digits to
+ * cancellation on a 60,000 price whose deviation is 50. Twenty additions a
+ * tick cost nothing.
+ */
+export class Bollinger {
+  constructor(period = 20, mult = 2) {
+    this.period = period;
+    this.mult = mult;
+    /** The last `period` committed closes, oldest first. */
+    this.window = [];
+  }
+
+  static point(basis, dev, mult) {
+    return { basis, upper: basis + mult * dev, lower: basis - mult * dev };
+  }
+
+  /** Bands over the committed window with `x` added (and its oldest close dropped if full). */
+  bands(x) {
+    const w = this.window;
+    const n = this.period;
+    const have = w.length + 1;
+    if (have < n) return Bollinger.point(NaN, NaN, this.mult);
+    const from = have > n ? 1 : 0;
+    let sum = x;
+    for (let i = from; i < w.length; i++) sum += w[i];
+    const mean = sum / n;
+    let sq = (x - mean) * (x - mean);
+    for (let i = from; i < w.length; i++) sq += (w[i] - mean) * (w[i] - mean);
+    return Bollinger.point(mean, Math.sqrt(sq / n), this.mult);
+  }
+
+  push(close) {
+    const out = this.bands(close);
+    this.window.push(close);
+    if (this.window.length > this.period) this.window.shift();
+    return out;
+  }
+
+  peek(close) {
+    return this.bands(close);
+  }
+}
+
+/**
  * An indicator over a card's bars: every bar but the last is committed, the
  * last (the forming one) is peeked.
  *
@@ -120,7 +170,7 @@ export class Macd {
  * opened a new bar, the bar before it has just closed and is committed first.
  */
 export class Track {
-  /** @param {() => Rsi | Macd} make */
+  /** @param {() => Rsi | Macd | Bollinger} make */
   constructor(make) {
     this.make = make;
     this.calc = null;

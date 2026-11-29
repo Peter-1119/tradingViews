@@ -2,7 +2,7 @@
 
 # Reading the chart
 
-How to move around a card's chart: zooming, panning, the crosshair, the prices and times it shows, the higher-timeframe overlay and the RSI / MACD panes. Drawing tools are in [Drawing](drawing.md); volume, CVD, open interest and the other order-flow panes are in [Order flow](order-flow.md).
+How to move around a card's chart: zooming, panning, the crosshair, the prices and times it shows, the higher-timeframe overlay, Bollinger Bands and the RSI / MACD panes. Drawing tools are in [Drawing](drawing.md); volume, CVD, open interest and the other order-flow panes are in [Order flow](order-flow.md).
 
 ![A perpetual card: candles with the 4H overlay, opens, a trend line and levels, a paper long with its TP / SL, the volume split into taker buys and sells, and the toolbar on the left](../images/hero/overview.png)
 
@@ -53,9 +53,13 @@ Both update tick by tick and match TradingView's built-ins. Sub-panes together t
 
 ![RSI and MACD panes under a 5m chart](../images/chart/indicators.png)
 
+## Bollinger Bands
+
+The **Bollinger Bands** icon (a line between two curving bands) opens a menu: Off / Show Bollinger Bands, the length 10 / 20 / 50 and the width 1.5 / 2 / 2.5 / 3 standard deviations; picking a length or a width turns the bands on. They are drawn over the candles on the price scale: the middle line (orange) is the simple average of the last n closes and the two bands (blue) are that line plus and minus the chosen number of standard deviations. The default, 20 and 2, is TradingView's, and the values match its built-in. They update tick by tick and are hidden on a mini card. How they are computed: [Analytics](../design/analytics.md#bollinger-bands).
+
 ## The toolbar
 
-Hover the card and a toolbar slides out on the left: cursor, horizontal line, trend line, price alert, measure, Fib retracement, rectangle, volume profile, fixed range volume profile, hide drawings, higher-timeframe overlay, opens, highs / lows, volume, footprint, OI, long / short ratio, RSI, big orders, liquidations, order walls, MACD, CVD and the Coinbase premium (OI and the long / short ratio are perpetual-only and hidden on spot cards). Click a drawing tool again to deselect it; `Esc` always returns to the cursor and cancels a half-drawn line.
+Hover the card and a toolbar slides out on the left: cursor, horizontal line, trend line, price alert, measure, Fib retracement, rectangle, volume profile, fixed range volume profile, hide drawings, higher-timeframe overlay, opens, highs / lows, volume, footprint, OI, long / short ratio, Bollinger Bands, RSI, big orders, liquidations, order walls, MACD, CVD and the Coinbase premium (OI and the long / short ratio are perpetual-only and hidden on spot cards). Click a drawing tool again to deselect it; `Esc` always returns to the cursor and cancels a half-drawn line.
 
 - The toolbar follows the same rule as the title bar: it shows while the mouse is over the card and fades when it leaves. There is no separate "near the left edge" rule, because a card this small should not have two ways to summon its controls, and the outermost 20px of a translucent card is the hardest place to aim.
 - It overlays the chart and takes no width when idle. Once you pick a tool, its icon stays visible after the rest fades, so you can tell you are still in drawing mode.
