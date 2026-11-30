@@ -136,9 +136,9 @@ Each becomes `{t, ex, side, price, qty, usd}` on the Binance symbol's scale (OKX
 
 Newest-first was measured. Taken pro rata from everything open, a month of five-minute OI churn wore every old position down: on BTC it left $0.3B of liquidatable longs. Most of the OI that comes and goes inside a month is short-term trading opened and closed within hours, and what stays is what was not closed. Even so the map holds only about $1B of BTC's $7.4B open interest. The rest was opened before the window, is the resting side counted at half, or sat at levels price has since passed. That is why the amounts are drawn as relative sizes and labelled *≈* and *Est.*
 
-Thirty days of 5m is 8,640 bars and builds in under 10ms. The map names, on each side, the nearest pool holding at least 60% of the largest within ±12%. Naming the single largest made two pools of nearly equal size swap the label back and forth as data arrived.
+Thirty days of 5m is 8,640 bars and builds in under 10ms. By default the chart marks a ladder of pools (`levels`): on each side, every local peak of 0.3%-wide window sums within ±12% that holds at least 15% of that side's largest, the nearest eight, nearest first. Peaks closer than a window apart count as one. Keeping the eight largest instead was tried first and dropped a $77M pool 2% away for an $80M one 9% away, which is the wrong way round for a breakout. Pools beyond the screen's edge, or in a band kept along it, are listed there in price order, the nearest four plus the side's largest. The menu's other choice names one pool a side (`clusters`): the nearest holding at least 60% of the largest within ±12%. Naming the single largest made two pools of nearly equal size swap the label back and forth as data arrived.
 
-**The Coinglass-like model** (`buildCombinedMap`, the menu's second choice) changes two things. Binance's, Bybit's and OKX's 5m bars and open interest over **7 days** are folded onto one grid, Bybit and OKX borrowing Binance's taker split for the same five minutes since their bars carry none; and **OI falling takes nothing off** (step 3 is skipped), so only price reaching a level clears it. The leverage tiers are unchanged.
+**The Coinglass-like model** (`buildCombinedMap`, the menu's second choice) changes two things. Binance's, Bybit's and OKX's 5m bars and open interest over **7 days** are folded onto one grid, Bybit and OKX borrowing Binance's taker split for the same five minutes since their bars carry none; and **OI falling takes nothing off** (step 3 is skipped), so only price reaching a level clears it. It also uses its own leverage tiers, `LEVERAGE_CG` (below).
 
 It was measured against a Telegram bot's table of Coinglass's "Model 2, 7d" BTC heatmap on 2026-11-28 ($156 cells within ±5%). With the same data:
 
@@ -148,7 +148,15 @@ It was measured against a Telegram bot's table of Coinglass's "Model 2, 7d" BTC 
 | The same, leverage tiers fitted to the table | 0.93 | $1.54B |
 | Conservative (newest first) | 0.44 | $0.2B |
 
-So the difference was the closing rule, not the leverage. Fitting the tiers gained little and would only fit one day, so they were left as they are. Counting no closings overstates what is really open, since positions closed by hand stay in, but it is the map most traders see, which is what matters when judging a reaction at its levels.
+Within ±5% the difference was the closing rule, not the leverage, and fitting the tiers gained little, so at first they were left as they were. **That was wrong further out.** On 2026-11-30 the bot sent two more tables, the $156 cells within ±5% and $500 groups out to ±11%. With the original tiers the near cells still matched (0.90) but the $500 groups did not (0.44): the heavy 10x and 5x tiers put far too much 8–11% away ($443M at 65,000–65,500 against its $115M). The tiers fitted on 11/28, which had never seen these tables, matched both:
+
+| Tiers (three venues, 7 days, nothing taken off) | $500 groups to ±11% | $156 cells within ±5% |
+| --- | --- | --- |
+| `LEVERAGE` (100x 5%, 50x 10%, 25x 20%, 20x 15%, 10x 30%, 5x 20%) | 0.44, $5.88B vs $3.77B | 0.90 |
+| `LEVERAGE_CG`, fitted on 11/28 | **0.96**, $3.97B vs $3.77B | **0.93** |
+| Refitted on 11/30's own tables | 0.97 | 0.94 |
+
+So the Coinglass-like model now uses `LEVERAGE_CG`: 100x 13.9%, 75x 2.3%, 50x 15.5%, 25x 14.4%, 20x 8.5%, 15x 9.2%, 10x 3.3%, 7x 7.0%. They sum to 0.74, not 1; the rest of each opening sits at leverage too low to land within reach, or is hedged, and leaving it out is what brings the totals level. The conservative model keeps `LEVERAGE`. Counting no closings overstates what is really open, since positions closed by hand stay in, but it is the map most traders see, which is what matters when judging a reaction at its levels.
 
 Bybit pages its 5m klines 1,000 at a time, newest first within the range asked, and its open interest 200 at a time behind a cursor. OKX pages both 100 at a time, newest first; its open-interest history stops at about five days and sends no CORS header, so the main process fetches that one endpoint for the hub (`hub:okx-oi`, a fixed URL with a validated instrument). A week from the three venues takes about 8 seconds the first time, then only what is new every five minutes.
 

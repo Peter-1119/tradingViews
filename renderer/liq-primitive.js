@@ -11,9 +11,11 @@
  * Where the fuel is now (estimated, liquidation-map.js):
  *   a profile against the right edge, behind the candles: how much would be
  *   liquidated at each price, longs below in the sell colour, shorts above in
- *   the buy colour. The biggest cluster each side is named, with its distance
- *   from the price, and pinned to the top or bottom edge when off screen --
- *   the nearest big pool is what a trader wants from it, not the shape.
+ *   the buy colour. Every pool worth marking is named with its price, size
+ *   and distance (map.levels: the ladder a breakout climbs through), the
+ *   biggest each side brighter; or, with detail 'few', only the nearest big
+ *   one a side. The nearest big pool is pinned to the top or bottom edge
+ *   when it is off screen.
  *
  * Bottom left, a line above the order-flow legend: what is shown, from when
  * there is a record, and the hovered bar's liquidations.
@@ -38,6 +40,10 @@ const MAP_MAX_SHARE = 0.16;
 const PIN_TOP = 40;
 /** A named cluster must hold at least this share of the larger one. */
 const CLUSTER_MIN = 0.15;
+/** Two level names closer than this (px) would overlap: the smaller goes. */
+const LEVEL_GAP = 12;
+/** Off-screen levels listed at each edge, nearest first. */
+const LEVEL_STACK = 4;
 
 /** $56.5M, $812K, $1.24B: three figures at most, which is all an estimate or a glance needs. */
 function usd(v) {
@@ -127,6 +133,7 @@ class MarkRenderer {
         const light = lighten(c.color, 0.35);
         ctx.strokeStyle = withAlpha(light, 0.8);
         ctx.lineWidth = 1;
+        ctx.globalAlpha = c.alpha || 1;
         ctx.setLineDash(c.pinned ? [] : [3, 2]);
         ctx.beginPath();
         ctx.moveTo(right - c.w - 4, c.y + 0.5);
@@ -136,6 +143,7 @@ class MarkRenderer {
         ctx.textAlign = 'right';
         outlinedText(ctx, c.text, right - c.w - 8, c.y, light);
         ctx.textAlign = 'left';
+        ctx.globalAlpha = 1;
       }
 
       if (legend.length) {
@@ -323,6 +331,10 @@ export class LiquidationPrimitive {
     const last = card.bars[card.bars.length - 1];
     const price = last && last.close;
     if (!(price > 0)) return;
+    if (this.opts.detail !== 'few') {
+      this.layoutLevels(out, price, height, maxW, up, down);
+      return;
+    }
     const { above, below } = this.map.clusters(price);
     const biggest = Math.max(above ? above.usd : 0, below ? below.usd : 0);
     for (const [c, side] of [[above, 'short'], [below, 'long']]) {
@@ -344,6 +356,62 @@ export class LiquidationPrimitive {
         color: side === 'short' ? up : down,
         text: `${pinned ? arrow : ''}${name} ≈${usd(c.usd)} · ${roughPrice(c.price, card)} · ${pct(c.price / price - 1)}`,
       });
+    }
+  }
+
+  /**
+   * The ladder (detail 'many'): every pool map.levels marks, named
+   * `≈$size · price · distance`. In the middle of the pane, a short line at
+   * its price. Each edge keeps a band for a list: the pools beyond it or
+   * inside the band, nearest LEVEL_STACK of them, in price order like the axis
+   * (the nearest innermost) -- so the next pools a breakout runs into stay in
+   * view however the chart is zoomed, and a near pool is never hidden behind
+   * a far one. The side's biggest pool, if further out, takes the outermost
+   * line. The biggest of each side carries the side's name; the rest
+   * fade with their size. Middle names that would overlap keep the nearer.
+   */
+  layoutLevels(out, price, height, maxW, up, down) {
+    const card = this.card;
+    const { above: hi, below: lo } = this.map.levels(price);
+    const biggest = Math.max(0, ...hi.map((l) => l.usd), ...lo.map((l) => l.usd));
+    const band = (LEVEL_STACK - 0.5) * LEVEL_GAP;
+    const topEdge = PIN_TOP + band;
+    const bottomEdge = height - 10 - band;
+    const middle = [];
+    for (const [list, side] of [[hi, 'short'], [lo, 'long']]) {
+      const top = list.reduce((m, l) => (l.usd > m.usd ? l : m), { usd: 0 });
+      const color = side === 'short' ? up : down;
+      const arrow = side === 'short' ? '▲ ' : '▼ ';
+      const label = (l) =>
+        `${l === top ? `${side === 'short' ? t('估計空單清算') : t('估計多單清算')} ` : ''}≈${usd(l.usd)} · ${roughPrice(l.price, card)} · ${pct(l.price / price - 1)}`;
+      const alpha = (l) => (l === top ? 1 : 0.55 + 0.45 * Math.sqrt(l.share));
+      const edge = [];
+      for (const l of list) {
+        if (l.usd < biggest * CLUSTER_MIN * 0.5) continue;
+        const y = card.priceToY(l.price);
+        const inBand = y === null || (side === 'short' ? y < topEdge : y > bottomEdge);
+        if (inBand) edge.push(l);
+        else {
+          const dist = Math.abs(l.price / price - 1);
+          middle.push({ y, dist, w: maxW, pinned: false, alpha: alpha(l), color, text: label(l) });
+        }
+      }
+      const stack = edge.slice(0, LEVEL_STACK);
+      // The side's biggest pool stays in view: past the nearest few, it takes the outermost line.
+      if (edge.includes(top) && !stack.includes(top)) stack[stack.length - 1] = top;
+      stack.forEach((l, k) => {
+        // The nearest innermost, the furthest at the edge.
+        const slot = stack.length - 1 - k;
+        const y = side === 'short' ? PIN_TOP + slot * LEVEL_GAP : height - 10 - slot * LEVEL_GAP;
+        out.clusters.push({ y, w: 0, pinned: true, alpha: alpha(l), color, text: `${arrow}${label(l)}` });
+      });
+    }
+    // Nearest first: a name is placed unless a nearer one already sits within LEVEL_GAP.
+    const placed = [];
+    for (const c of middle.sort((a, b) => a.dist - b.dist)) {
+      if (placed.some((p) => Math.abs(p.y - c.y) < LEVEL_GAP)) continue;
+      placed.push(c);
+      out.clusters.push(c);
     }
   }
 

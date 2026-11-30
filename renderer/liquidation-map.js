@@ -35,6 +35,26 @@ export const LEVERAGE = Object.freeze([
   [10, 0.3],
   [5, 0.2],
 ]);
+/**
+ * The tiers for the Coinglass-like model (buildCombinedMap, closing 'none'),
+ * fitted to Coinglass's "Model 2, 7d" table for BTC on 2026-11-28 (a $156-step
+ * table, ±5%) by non-negative least squares. They sum to 0.74, not 1: the
+ * rest of each opening sits at leverage too low to land within reach (3x and
+ * under) or is hedged, and leaving it out is what brings the totals level
+ * with Coinglass's. Checked on 2026-11-30 against two fresh tables the fit
+ * never saw: $500 groups out to ±11%, correlation 0.96 (0.44 with LEVERAGE)
+ * and $3.97B against its $3.77B; $156 steps within ±5%, 0.93.
+ */
+export const LEVERAGE_CG = Object.freeze([
+  [100, 0.139],
+  [75, 0.023],
+  [50, 0.155],
+  [25, 0.144],
+  [20, 0.085],
+  [15, 0.092],
+  [10, 0.033],
+  [7, 0.07],
+]);
 /** Maintenance margin rate, roughly Binance's lowest tiers. */
 export const MMR = 0.005;
 /** How much of the resting side of a trade is counted as liquidatable. */
@@ -214,6 +234,60 @@ export class LiquidationMap {
     };
   }
 
+  /**
+   * Every pool worth marking on each side of `price`, nearest first: the
+   * local peaks of the window sums (`width`, a share) within `range` that
+   * hold at least `min` of that side's largest, the nearest `count` a side:
+   * a breakout meets the near ones first, and keeping the biggest instead
+   * dropped a $77M pool 2% away for a $80M one 9% away. Peaks closer than a
+   * window apart count as one, the larger.
+   * Where `clusters` names one pool a side, this is the ladder a breakout
+   * climbs through.
+   * @returns {{above: {price, usd, share}[], below: {price, usd, share}[]}}
+   */
+  levels(price, { range = 0.12, width = 0.003, min = 0.15, count = 8 } = {}) {
+    const half = Math.max(1, Math.round((price * width) / this.step / 2));
+    const at = this.index(price);
+    const reach = Math.round((price * range) / this.step);
+    const side = (cells, k, dir) => {
+      const value = (i) => (i >= 0 && i < this.size ? cells[i] * k * this.priceOf(i) : 0);
+      const list = [];
+      for (let s = 1; s <= reach; s++) {
+        const c = at + dir * s;
+        if (c < 0 || c >= this.size) break;
+        let sum = 0;
+        for (let i = c - half; i <= c + half; i++) sum += value(i);
+        list.push({ c, sum });
+      }
+      let max = 0;
+      for (const x of list) max = Math.max(max, x.sum);
+      if (!(max > 0)) return [];
+      const peaks = [];
+      for (let j = 0; j < list.length; j++) {
+        const x = list[j];
+        const prev = j > 0 ? list[j - 1].sum : 0;
+        const next = j + 1 < list.length ? list[j + 1].sum : 0;
+        if (!(x.sum >= max * min && x.sum > prev && x.sum >= next)) continue;
+        // A flat top names its middle, and is passed over as one.
+        let k = j;
+        while (k + 1 < list.length && list[k + 1].sum >= x.sum * (1 - 1e-9)) k++;
+        const mid = list[(j + k) >> 1];
+        const peak = { c: mid.c, usd: x.sum };
+        const last = peaks[peaks.length - 1];
+        if (last && Math.abs(last.c - peak.c) <= 2 * half) {
+          if (peak.usd > last.usd) peaks[peaks.length - 1] = peak;
+        } else peaks.push(peak);
+        j = k;
+      }
+      // Outward from the price already: the first `count` are the nearest.
+      return peaks.slice(0, count).map((p) => ({ price: this.priceOf(p.c), usd: p.usd, share: p.usd / max }));
+    };
+    return {
+      above: side(this.short, this.kShort, 1),
+      below: side(this.long, this.kLong, -1),
+    };
+  }
+
   /** USDT still open on each side, at the price it would be liquidated. */
   totals() {
     let long = 0;
@@ -249,6 +323,7 @@ export const shortPrice = (entry, lev) => entry * (1 + 1 / lev - MMR);
  *             counted as fuel until price has been there.
  * `opts.buyShare(bar)`: the taker-buy share of a bar's volume, for venues
  * whose bars do not carry one. Defaults to the bar's own buyVolume, or ½.
+ * `opts.leverage`: the tiers, [[leverage, share]]; LEVERAGE by default.
  */
 export function buildLiquidationMap(bars, oiRows, stepSec = 300, opts = {}) {
   if (!bars.length) return null;
@@ -269,8 +344,10 @@ export function buildLiquidationMap(bars, oiRows, stepSec = 300, opts = {}) {
  * With `closing: 'none'` and seven days of Binance, Bybit and OKX, this
  * reproduces Coinglass's "Model 2, 7d" heatmap closely: measured on BTC on
  * 2026-11-28 against a $156-step table of it, the correlation was 0.90 and
- * the total within ±5% $1.60B against its $1.65B, with the leverage tiers
- * below unchanged. The default model on the same data came to $0.2B.
+ * the total within ±5% $1.60B against its $1.65B, with LEVERAGE. Further
+ * out LEVERAGE's heavy 10x and 5x tiers overstate it (on 2026-11-30, $500
+ * groups to ±11% correlated 0.44); `leverage: LEVERAGE_CG` brings that to
+ * 0.96. The default model on the same data came to $0.2B.
  */
 export function buildCombinedMap(venues, stepSec = 300, opts = {}) {
   const list = venues.filter((v) => v && Array.isArray(v.bars) && v.bars.length);
@@ -286,7 +363,7 @@ export function buildCombinedMap(venues, stepSec = 300, opts = {}) {
 }
 
 /** One venue's openings, closings and sweeps, added to `map`. */
-function foldVenue(map, bars, oiRows, stepSec, { closing = 'newest', buyShare = null } = {}) {
+function foldVenue(map, bars, oiRows, stepSec, { closing = 'newest', buyShare = null, leverage = LEVERAGE } = {}) {
   const oiAt = new Map();
   for (const row of oiRows) if (Number.isFinite(row.value)) oiAt.set(Math.round(row.time / 1000) * 1000, row.value);
 
@@ -341,7 +418,7 @@ function foldVenue(map, bars, oiRows, stepSec, { closing = 'newest', buyShare = 
 
   for (let i = 0; i < n; i++) {
     if (!(longs[i] > 0) && !(shorts[i] > 0)) continue;
-    for (const [lev, w] of LEVERAGE) {
+    for (const [lev, w] of leverage) {
       const lp = longPrice(entry[i], lev);
       const sp = shortPrice(entry[i], lev);
       if (longs[i] > 0 && minLow[i] > lp) map.addLong(lp, longs[i] * w);

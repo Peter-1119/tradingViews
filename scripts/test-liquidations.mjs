@@ -16,7 +16,7 @@ import {
   splitSymbol,
   okxInstId,
 } from '../renderer/liquidations.js';
-import { LiquidationMap, buildLiquidationMap, buildCombinedMap, LEVERAGE, MMR } from '../renderer/liquidation-map.js';
+import { LiquidationMap, buildLiquidationMap, buildCombinedMap, LEVERAGE, LEVERAGE_CG, MMR } from '../renderer/liquidation-map.js';
 
 let passed = 0;
 let failed = 0;
@@ -249,6 +249,47 @@ await test('map: the nearest big pool is named, not a slightly bigger one furthe
   const { above, below } = map.clusters(100);
   assert.ok(Math.abs(above.price - 104) < 0.3, `above at ${above.price}`);
   assert.ok(Math.abs(below.price - 95) < 0.3, `below at ${below.price}`);
+});
+
+await test('map: levels names every pool worth marking, nearest first, small and merged ones left out', () => {
+  const map = new LiquidationMap(100);
+  map.addShort(101.5, 3);
+  map.addShort(103, 10);
+  map.addShort(103.1, 2); // inside the same window as 103: one pool
+  map.addShort(106, 6);
+  map.addShort(108, 0.5); // under 15% of the largest
+  map.addLong(98, 4);
+  map.addLong(95, 8);
+  const { above, below } = map.levels(100);
+  const at = (list) => list.map((l) => Math.round(l.price * 2) / 2);
+  assert.deepEqual(at(above), [101.5, 103, 106]);
+  assert.deepEqual(at(below), [98, 95]);
+  // The largest of a side has share 1; sizes are in USDT (coins x price).
+  assert.ok(Math.abs(above[1].share - 1) < 1e-9);
+  assert.ok(above[1].usd > 12 * 100 && above[1].usd < 12.5 * 104);
+});
+
+await test('map: levels keeps the nearest `count` a side, not the biggest', () => {
+  const map = new LiquidationMap(100);
+  [1, 2, 3, 4, 5].forEach((d, i) => map.addShort(100 + d * 2, 6 + i));
+  const { above } = map.levels(100, { count: 3 });
+  assert.deepEqual(above.map((l) => Math.round(l.price)), [102, 104, 106]);
+  const none = new LiquidationMap(100).levels(100);
+  assert.deepEqual(none, { above: [], below: [] });
+});
+
+await test('map: the leverage tiers can be chosen, and the Coinglass-like ones sum to 0.74', () => {
+  const bar = (i) => ({ time: i * 300, high: 100.05, low: 99.95, close: 100, volume: 10, buyVolume: 5, quoteVolume: 1000 });
+  const oi = [0, 10].map((value, i) => ({ time: i * 300_000, value }));
+  const plain = buildCombinedMap([{ bars: [bar(0)], oi }], 300, { closing: 'none' });
+  const cg = buildCombinedMap([{ bars: [bar(0)], oi }], 300, { closing: 'none', leverage: LEVERAGE_CG });
+  const sum = LEVERAGE_CG.reduce((s, [, w]) => s + w, 0);
+  near(sum, 0.741, 1e-9);
+  near(plain.totalLong, 7.5, 1e-9);
+  near(cg.totalLong, 7.5 * sum, 1e-9);
+  // A 7x long sits at entry x (1 - 1/7 + MMR).
+  const i = cg.index(100 * (1 - 1 / 7 + MMR));
+  assert.ok(cg.long[i] > 0 && plain.long[i] === 0);
 });
 
 console.log('');

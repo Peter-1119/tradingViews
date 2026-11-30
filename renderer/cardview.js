@@ -21,7 +21,7 @@ import { intervalToMs } from './datafeed/provider.js';
 import { lsPeriodFor, bucketLongShort, mergeSamples, crowdContext, bucketContext, LS_LIVE_PERIOD, LS_LIVE_SEC } from './long-short.js';
 import { oiPoints, bucketOI, historyRecords, onHistoryGrid, OI_MAX_GAP_SEC, OI_HISTORY_STEP_SEC } from './open-interest.js';
 import { WINDOWS as POSITION_WINDOWS } from './position.js';
-import { buildLiquidationMap, buildCombinedMap } from './liquidation-map.js';
+import { buildLiquidationMap, buildCombinedMap, LEVERAGE_CG } from './liquidation-map.js';
 import { evaluate as evaluateChecklist } from './checklist.js';
 import { ChecklistPanel } from './checklist-view.js';
 import { granularityFor, usdtGranularity, flowStepFor, premiumPerBar, cvdPerBar } from './coinbase.js';
@@ -649,10 +649,11 @@ export class CardView {
       if (value.startsWith('top:')) {
         const liq = this.liqReal() ? this.card.liq : 'both';
         this.onPatch({ liqTop: value.slice(4), liq });
-      } else if (value.startsWith('model:')) {
-        // A model is about the estimate: it turns the map on if it was off.
+      } else if (value.startsWith('model:') || value.startsWith('detail:')) {
+        // A model or the marking is about the estimate: it turns the map on if it was off.
         const liq = this.liqMapOn() ? this.card.liq : this.card.liq === 'real' ? 'both' : 'map';
-        this.onPatch({ liqModel: value.slice(6), liq });
+        if (value.startsWith('model:')) this.onPatch({ liqModel: value.slice(6), liq });
+        else this.onPatch({ liqDetail: value.slice(7), liq });
       } else this.onPatch({ liq: value });
       return;
     }
@@ -1366,7 +1367,14 @@ export class CardView {
   applyLiqOptions() {
     if (!this.chart) return;
     this.chart.setLiqOptions(
-      this.liqOn() ? { real: this.liqReal(), map: this.liqMapOn(), top: Number(this.card.liqTop || '5') / 100 } : null
+      this.liqOn()
+        ? {
+            real: this.liqReal(),
+            map: this.liqMapOn(),
+            top: Number(this.card.liqTop || '5') / 100,
+            detail: this.card.liqDetail === 'few' ? 'few' : 'many',
+          }
+        : null
     );
   }
 
@@ -1468,7 +1476,7 @@ export class CardView {
         map = buildCombinedMap(
           [{ bars: data.bars, oi: data.oi }, ...Object.values(data.venues).map((v) => ({ ...v, buyShare }))],
           300,
-          { closing: 'none' }
+          { closing: 'none', leverage: LEVERAGE_CG }
         );
         if (map) map.venues = 1 + Object.values(data.venues).filter((v) => v.bars.length).length;
       } else {
@@ -1842,6 +1850,7 @@ export class CardView {
     this.toolbar.setMenuValue('liq', this.card.liq || 'off');
     this.toolbar.setMenuValue('liq', `top:${this.card.liqTop || '5'}`, 'top');
     this.toolbar.setMenuValue('liq', `model:${this.liqModel()}`, 'model');
+    this.toolbar.setMenuValue('liq', `detail:${this.card.liqDetail === 'few' ? 'few' : 'many'}`, 'detail');
     this.toolbar.setMenuValue('walls', this.card.walls || 'off');
     this.toolbar.setMenuValue('walls', `sens:${this.card.wallsSens || '10'}`, 'sens');
     this.toolbar.setMenuValue('htf', this.card.showHtf ? this.htfInterval() : 'off');
@@ -4015,7 +4024,7 @@ export class CardView {
         this.liqMapData = null;
         this.loadLiqMap();
       }
-      if (next.liq !== prev.liq || next.liqTop !== prev.liqTop) {
+      if (next.liq !== prev.liq || next.liqTop !== prev.liqTop || next.liqDetail !== prev.liqDetail) {
         this.applyLiqOptions();
         // A symbol or market change loads them with the bars.
         if (next.liq !== prev.liq && !symbolChanged && !marketChanged) {

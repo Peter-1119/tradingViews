@@ -122,7 +122,7 @@ A perpetual's book takes about a minute and a half to fill out; the legend says 
 
 ## Liquidations
 
-The **two-triangle** icon: Off / Recorded + estimated levels / Recorded only / Estimated only, which bars to mark: the coin's top 10%, 5% or 2% of bars by liquidations; and the estimate's model: *Conservative* (Binance, 30 days, closed positions taken off) or *Coinglass-like* (Binance, Bybit and OKX, 7 days, nothing taken off).
+The **two-triangle** icon: Off / Recorded + estimated levels / Recorded only / Estimated only, which bars to mark: the coin's top 10%, 5% or 2% of bars by liquidations; the estimate's model: *Conservative* (Binance, 30 days, closed positions taken off) or *Coinglass-like* (Binance, Bybit and OKX, 7 days, nothing taken off); and how the estimate is marked: *every major level* (the default) or *only the nearest big pool a side*.
 
 Two layers, for two questions.
 
@@ -137,7 +137,7 @@ Only bars among the coin's largest are marked, sized by the amount, and the larg
 - **Only while the app runs.** No exchange gives liquidation history away, so before the first recording the legend says *recorded from …*. No triangles there means no record, not a calm market.
 - **Binance undercounts in a cascade.** It sends at most one liquidation per symbol per second; Bybit and OKX send every one.
 
-**Where the fuel is.** Against the right edge, behind the candles, an estimate of where the leverage opened in the last 30 days would be liquidated: longs below the price in red, shorts above in green. The nearest large pool on each side is named with its size and distance, for example *Est. short liquidations ≈$42M · 77,141 · +4.5%*, and pinned to the top or bottom edge when it is off screen. Price reaching a level clears it, live, and the whole estimate is rebuilt every five minutes.
+**Where the fuel is.** Against the right edge, behind the candles, an estimate of where the leverage opened in the last 30 days would be liquidated: longs below the price in red, shorts above in green. Every major pool is marked with its size, price and distance, for example *≈$105M · 61,431 · +2.9%*: up to eight a side within ±12%, nearest first, so a breakout's next targets can be read off in order. The largest on each side is named (*Est. short liquidations ≈$173M · 62,626 · +4.9%*). Pools beyond the top or bottom of the screen, or close to its edge, are listed at that edge in price order: the nearest four, and the side's largest if it lies further out. Pick *only the nearest big pool a side* in the menu for the quieter view, one name a side. Price reaching a level clears it, live, and the whole estimate is rebuilt every five minutes.
 
 It is an estimate from open interest, the taker split and assumed leverage, not exchange data: no exchange publishes where positions would be liquidated, and the paid heatmaps estimate the same way. Positions opened before the 30 days and cross-margin accounts are not in it, so read the amounts as sizes relative to each other. How it is built: [Analytics](../design/analytics.md#liquidations).
 

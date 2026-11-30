@@ -275,6 +275,9 @@ function sanitizeCard(raw, index = 0) {
     // Estimated map: 'net' Binance's 30 days, closings taken off; 'cg' Binance,
     // Bybit and OKX over 7 days with nothing taken off (Coinglass-like).
     liqModel: pick(card.liqModel, ['net', 'cg'], 'net'),
+    // How many estimated pools are named: every one worth marking ('many', up
+    // to eight a side) or the nearest big one a side ('few').
+    liqDetail: pick(card.liqDetail, ['many', 'few'], 'many'),
     flowTop: pick(card.flowTop, ['0.5', '0.2', '0.1', '0.05', '0.02', '0.01'], '0.1'),
     flowSens: pick(card.flowSens, ['2', '3', '5'], '3'),
     // Order-book walls: off, this market's book, or both markets' books;
