@@ -985,5 +985,9 @@
   "0 和 1 之間（回撤）": "Between 0 and 1 (retracement)",
   "0 之外（終點再過去）": "Beyond 0 (past the swing's end)",
   "1 之外（起點再過去）": "Beyond 1 (past the swing's start)",
-  "恢復預設": "Back to the default"
+  "恢復預設": "Back to the default",
+  "價格碰到估計清算區（上方空單、下方多單）。沒有加速（量沒有放大到同一時段平常量的 {v} 倍、OI 沒有降 {o}、也沒有收過 {c}）又收回來：反轉警訊。有加速：燃料還在，順勢。需要打開估計清算區。": "Price reached an estimated liquidation pool (shorts above, longs below). No acceleration (volume under {v}x the usual for that time of day, OI not down {o}, no close {c} through) and back inside: a reversal warning. Acceleration: the fuel is still there, with the move. Needs the estimated levels on.",
+  "最近 1 小時合約和現貨的主動買賣淨額。現貨在買看漲、現貨在賣看跌。只有合約在買、現貨沒跟的上漲只顯示、不算看跌：兩年資料裡，它回吐的比例和一般的上漲差不多。": "Net taker flow on the perpetual and on spot over the last hour. Spot buying bullish, spot selling bearish. A rise bought only on the perpetual, spot flat, is shown but not counted as bearish: over two years it gave back about as often as any other rise.",
+  "Binance 散戶帳戶的做多比例，在最近 30 天裡的排名。最擠的 10% 看跌（反向），最少的 10% 看漲。這是一週的背景：之後 7 天的差別明顯，隔天的差別很小。": "The share of Binance accounts long, ranked in its last 30 days. The most crowded 10% bearish (contrarian), the least 10% bullish. It is the week's background: the following 7 days differed clearly, the next day barely.",
+  "最近 3 根 5 分 K 裡，量是同一時段平常量的 {v} 倍以上、OI 同時降 {o} 以上：被迫出場。下跌時看漲（賣壓出清），上漲時看跌（空單軋完）。": "In the last three 5m bars, volume {v}x the usual for that time of day or more with OI down {o} or more: forced exits. On a down bar bullish (selling cleared), on an up bar bearish (squeeze spent)."
 }

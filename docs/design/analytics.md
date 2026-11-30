@@ -166,8 +166,8 @@ Bybit pages its 5m klines 1,000 at a time, newest first within the range asked, 
 
 The conditions are the reads that held up in the user's prediction log (a month of written calls checked against what happened 24 hours later), plus the user's own liquidation rule:
 
-- **Spot not following a rise** was the most reliable call in the log: rallies bought on the perpetual with flat spot gave back four times out of four. So spot buying or selling decides the row, and a perpetual-only rise is bearish.
-- **The crowd buying alone** preceded further falls twice, so the crowd's long share is read against its own 30 days (hourly), contrarian at the extremes.
+- **Spot not following a rise** looked like the most reliable call in the log: rallies bought on the perpetual with flat spot gave back four times out of four. So spot buying or selling decides the row. A perpetual-only rise was bearish at first; it is now shown and counted neutral, because two years of hourly bars did not bear it out (below).
+- **The crowd buying alone** preceded further falls twice, so the crowd's long share is read against its own 30 days (hourly), contrarian at the extremes. Over a longer history it holds for the week, not the next day (below).
 - **The US open** caused three of the five wrong calls; the session row warns from 21:00 Taipei on weekdays. **Thursday (UTC)** was the one weekday weak in eight of ten years for both BTC and ETH, and weaker with high funding; the other weekday effects did not survive splitting by year, so they are left out.
 - **Liquidation pools**: price reaching a named pool and not accelerating (volume, OI falling, closing through) is read as a reversal warning, accelerating as fuel. A pool is wiped from the map once reached, so the panel remembers pools from when they were named (90 minutes).
 
@@ -182,5 +182,20 @@ The rows read different spans of time, and so different traders. Short-term dire
 | Long | crowd | 30 days |
 
 Short is what a five-minute trade is read on; mid and long are the background it is taken against.
+
+### Checking the lessons against longer history
+
+On 2026-11-30 the lessons behind the rows were checked against more data than the month of calls they came from (Binance hourly perpetual and spot, two years; 5m perpetual, 90 days; Bybit's daily account ratio, 500 days):
+
+| Lesson | Check | Result | Row |
+| --- | --- | --- | --- |
+| The US open turns the tape | Mean absolute 1h move per Taipei hour on weekdays, against the all-hour mean | 1.4x at 21:00, 1.8x at 22:00, 1.7x at 23:00 (ETH 1.3, 1.6, 1.6); 0.7–0.8x from 12:00 to 19:00 | session: kept |
+| A burst is judged against its time of day | 5m bars at 3x the last 24h's median or more, by hour | 39% fell in 21:00–01:00 Taipei, which holds 17% of the bars; against the same slot's median over 20 days, 16% (ETH 39% and 17%) | liq, flush: measured against the slot (`slotBaseline`) |
+| The crowd buying alone precedes falls | Bybit long share in the top tenth of its 30 days | next 7 days BTC −2.6% (all days −0.8%), down 67% of the time; ETH −4.4% against −0.8%, 70%. Next day −0.5% against −0.1%. About 30 episodes: consistent, not yet significant | crowd: kept, described as a week's background |
+| A rise spot does not follow gives back | Perpetual hour up 0.5%+ and taker-bought, spot flat or selling, against spot buying | BTC n=300: next 4h +0.07%, half the rise given back within 4h 69%; spot buying n=1,091: −0.02%, 66%. ETH 71% and 69% | spot: perpetual-only rise counted neutral |
+
+Most sharp rises give half back within hours whichever way spot traded; the four logged cases were the ones remembered. The same check found the log's own grading too lenient, and it was re-graded by its rule.
+
+The slot baseline needs four weeks of 5m bars (about nine requests), fetched every six hours; a weekday is compared with weekdays and a weekend day with weekend days (UTC), and a slot with fewer than four such days behind it falls back to the day's median. The multiples (2.5x, 3x) are unchanged, so the rows fire less often overall: 9.7% of BTC bars clear 3x their slot against 13.7% that clear 3x the day.
 
 The counts are not a score: the conditions overlap (a flush moves the flow row too) and were not fitted together. They are a list to check, which is what they are labelled as on screen.

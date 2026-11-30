@@ -16,10 +16,15 @@
  *   flow     The last 30 minutes, opening or closing: new longs, short
  *            covering, new shorts or long closing, by ΔOI and taker side.
  *   spot     Spot following the perpetual over the last hour. A rise bought
- *            only on the perpetual gave back most often of anything logged.
+ *            only on the perpetual is shown but not counted against: in two
+ *            years of hourly bars it gave back no more often than any other
+ *            rise (69% against 66% half given back within four hours, BTC),
+ *            though it was the lesson the written calls trusted most.
  *   cb       Coinbase's premium over Binance spot (USDT corrected).
  *   crowd    The crowd's long share against its own 30 days. Most crowded
- *            is a warning, not a confirmation.
+ *            is a warning, not a confirmation, and a slow one: on 500 days
+ *            of Bybit's ratio the week after was weak (BTC -2.6% against
+ *            -0.8%), the next day barely different.
  *   top      The top traders' position ratio over four hours.
  *   flush    A volume burst with open interest falling: forced exits. On a
  *            down bar the selling has cleared; on an up bar the squeeze has.
@@ -28,6 +33,12 @@
  *            coins; the US open (21:00-24:00 Taipei) turns the tape fastest,
  *            so the rest is read with care then.
  *   trend    Price against the 1h and 4h 20-bar averages.
+ *
+ * A volume burst (liq, flush) is measured against the same five-minute slot
+ * on earlier days of the same kind (weekday or weekend, UTC), not against the
+ * last 24 hours: against the day's median, 39% of the bars over three times
+ * it fell in the US open's four hours, which hold 17% of the bars. The day's
+ * median stands in while the slot has too few days behind it.
  *
  * The rows read different spans of time, and so different traders: a flush
  * is the last fifteen minutes, the crowd is ranked against thirty days. Their
@@ -48,7 +59,7 @@ export const RULES = Object.freeze({
   liqTouch: 0.0015,
   /** How long a named pool is remembered (ms). */
   liqMemoryMs: 90 * 60 * 1000,
-  /** Acceleration: a bar this many times the 24h median volume... */
+  /** Acceleration: a bar this many times its slot's median volume... */
   liqVolMult: 2.5,
   /** ...or open interest falling this share over the touch and the next bar... */
   liqOiDrop: 0.002,
@@ -74,6 +85,10 @@ export const RULES = Object.freeze({
   flushBars: 3,
   flushVolMult: 3,
   flushOiDrop: 0.003,
+  /** Volume baseline: the same slot's median over this many earlier days of its kind... */
+  slotDays: 20,
+  /** ...once at least this many are there; the last 24 hours' median until then. */
+  slotMin: 4,
   /** funding, per 8 hours, as a fraction. */
   fundingHigh: 0.0003,
   /** trend: averages' length. */
@@ -94,6 +109,39 @@ const usd = (x) => {
   return `${x < 0 ? '−' : ''}$${s}`;
 };
 
+/**
+ * Each five-minute slot's usual volume: (seconds) -> the median volume of the
+ * same slot on the last `slotDays` days of the same kind (weekday or weekend,
+ * UTC), or NaN with fewer than `slotMin`. `bars` is a few weeks of 5m bars,
+ * oldest first; a bar is not its own baseline.
+ */
+export function slotBaseline(bars, R = RULES) {
+  const kind = (sec) => {
+    const day = new Date(sec * 1000).getUTCDay();
+    return day === 0 || day === 6 ? 1 : 0;
+  };
+  const bySlot = new Map();
+  for (const b of bars || []) {
+    if (!(b.volume >= 0)) continue;
+    const key = kind(b.time) * 288 + Math.floor((b.time % 86400) / STEP);
+    if (!bySlot.has(key)) bySlot.set(key, []);
+    bySlot.get(key).push([b.time, b.volume]);
+  }
+  return (sec) => {
+    const key = kind(sec) * 288 + Math.floor((sec % 86400) / STEP);
+    const list = bySlot.get(key);
+    if (!list) return NaN;
+    const before = list.filter(([t]) => t < sec).slice(-R.slotDays);
+    return before.length >= R.slotMin ? median(before.map(([, v]) => v)) : NaN;
+  };
+}
+
+/** A bar's volume baseline: its slot's when known, else the day's median `fallback`. */
+const baseOf = (baseline, bar, fallback) => {
+  const v = baseline ? baseline(bar.time) : NaN;
+  return v > 0 ? v : fallback;
+};
+
 /** Open interest at an instant (seconds), from a Map of seconds -> coins. */
 const oiAt = (oi, sec) => (oi && oi.has(sec) ? oi.get(sec) : NaN);
 
@@ -104,7 +152,7 @@ const oiAt = (oi, sec) => (oi && oi.has(sec) ? oi.get(sec) : NaN);
  * (side 'short' above the price, 'long' below; t in ms). The newest one
  * reached decides.
  */
-export function readLiq({ levels = [], bars, oi, price, now }, R = RULES) {
+export function readLiq({ levels = [], bars, oi, price, now, baseline }, R = RULES) {
   if (!levels.length) return { state: 'na', key: 'noMap' };
   const vols = bars.map((b) => b.volume);
   const med = median(vols.slice(-288));
@@ -118,7 +166,7 @@ export function readLiq({ levels = [], bars, oi, price, now }, R = RULES) {
     );
     if (i < 0) continue;
     const touch = bars.slice(i, i + 2);
-    const volMult = Math.max(...touch.map((b) => b.volume)) / med;
+    const volMult = Math.max(...touch.map((b) => b.volume / baseOf(baseline, b, med)));
     const o0 = oiAt(oi, touch[0].time);
     const o1 = oiAt(oi, touch[touch.length - 1].time + STEP);
     const oiDrop = o0 > 0 && o1 > 0 ? (o0 - o1) / o0 : 0;
@@ -180,7 +228,8 @@ export function readSpot({ bars, spot }, R = RULES) {
   const flat = Math.abs(s.d) < R.spotFlat * s.v;
   if (!flat && s.d > 0) return { state: 'bull', key: p.d > 0 ? 'spotBoth' : 'spotAbsorb', facts };
   if (!flat && s.d < 0) return { state: 'bear', key: p.d < 0 ? 'spotBothSell' : 'spotSelling', facts };
-  if (p.d > 0 && move > 0) return { state: 'bear', key: 'spotNotFollowing', facts };
+  // Shown, not counted: no edge in two years of hourly bars (see the header).
+  if (p.d > 0 && move > 0) return { state: 'neutral', key: 'spotNotFollowing', facts };
   return { state: 'neutral', key: 'spotFlat', facts };
 }
 
@@ -225,7 +274,7 @@ export function readTop({ top }, R = RULES) {
 }
 
 /** A volume burst with open interest falling, in the last three bars. */
-export function readFlush({ bars, oi }, R = RULES) {
+export function readFlush({ bars, oi, baseline }, R = RULES) {
   const med = median(bars.slice(-288).map((b) => b.volume));
   if (!(med > 0)) return { state: 'na', key: 'noOi' };
   let found = null;
@@ -234,7 +283,7 @@ export function readFlush({ bars, oi }, R = RULES) {
     const z = oiAt(oi, b.time + STEP);
     if (!(a > 0) || !(z > 0)) continue;
     const drop = (a - z) / a;
-    const mult = b.volume / med;
+    const mult = b.volume / baseOf(baseline, b, med);
     if (mult >= R.flushVolMult && drop >= R.flushOiDrop) found = { bar: b, drop, mult };
   }
   if (!found) return { state: 'neutral', key: 'flushNone' };

@@ -154,16 +154,16 @@ The **list-with-ticks** icon. A line under the funding readout counts how many o
 | Short | Liquidation pools | Hit a long pool below without acceleration, back above | Hit a short pool above without acceleration, back below |
 | | | or: hit a short pool and accelerated through | or: hit a long pool and accelerated through |
 | Short | 30m open / close | New longs lead | New shorts lead (covering and closing are neutral) |
-| Short | Spot following | Spot buying | Spot selling, or a rise bought only on the perpetual |
+| Short | Spot following | Spot buying | Spot selling (a rise bought only on the perpetual is shown, not counted) |
 | Short | Coinbase premium | Above +0.03% | Below −0.02% |
 | Short | Volume + OI flush | Burst with OI falling on a down bar | The same on an up bar |
 | Mid | Top traders | Long share up a point or more in 4 hours | Down a point or more |
 | Mid | Funding | Negative | 0.03% or more per 8 hours |
 | Mid | Session | — | Thursday (UTC); ⚠ during the US open |
 | Mid | 1h / 4h trend | Above both 20-bar averages | Below both |
-| Long | Crowd L/S | Least long tenth of its 30 days | Most crowded tenth |
+| Long | Crowd L/S | Least long tenth of its 30 days | Most crowded tenth (a week's background, not the next day's) |
 
-*Acceleration* at a pool means volume at least 2.5 times the day's median, open interest down 0.2% or a close 0.3% through it. Pools are remembered for 90 minutes from when the map named them, because price reaching one clears it from the map; the row needs the estimated levels on. A row reads – when its data is missing (no spot counterpart, no Coinbase pair, a stock perpetual's long/short ratio). How the conditions were chosen: [Analytics](../design/analytics.md#checklist).
+*Acceleration* at a pool means volume at least 2.5 times the usual for that five minutes of the day (the median of the same slot on the last 20 weekdays, or weekend days; the day's median until four weeks are loaded), open interest down 0.2% or a close 0.3% through it. Pools are remembered for 90 minutes from when the map named them, because price reaching one clears it from the map; the row needs the estimated levels on. A row reads – when its data is missing (no spot counterpart, no Coinbase pair, a stock perpetual's long/short ratio). How the conditions were chosen: [Analytics](../design/analytics.md#checklist).
 
 ## Footprint
 

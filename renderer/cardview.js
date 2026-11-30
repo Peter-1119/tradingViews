@@ -23,7 +23,7 @@ import { lsPeriodFor, bucketLongShort, mergeSamples, crowdContext, bucketContext
 import { oiPoints, bucketOI, historyRecords, onHistoryGrid, OI_MAX_GAP_SEC, OI_HISTORY_STEP_SEC } from './open-interest.js';
 import { WINDOWS as POSITION_WINDOWS } from './position.js';
 import { buildLiquidationMap, buildCombinedMap, LEVERAGE_CG } from './liquidation-map.js';
-import { evaluate as evaluateChecklist } from './checklist.js';
+import { evaluate as evaluateChecklist, slotBaseline } from './checklist.js';
 import { ChecklistPanel } from './checklist-view.js';
 import { granularityFor, usdtGranularity, flowStepFor, premiumPerBar, cvdPerBar } from './coinbase.js';
 import { periodStart, periodLevels, updateCurrentExtremes, barsIntervalFor } from './sessions.js';
@@ -131,6 +131,13 @@ const LIQ_MAP_CG_MS = 7 * 24 * 3600 * 1000;
 const CHECK_REFRESH_MS = 60 * 1000;
 /** The crowd's 30 days (hourly) change slowly: fetched again this often. */
 const CHECK_CROWD_MS = 15 * 60 * 1000;
+/**
+ * Each five-minute slot's usual volume (checklist slotBaseline) needs four
+ * weeks of 5m bars, about nine requests; a slot's median barely moves in a
+ * few hours, so they are fetched this often, not every minute.
+ */
+const CHECK_SLOT_DAYS = 28;
+const CHECK_SLOT_MS = 6 * 3600 * 1000;
 const LIQ_MAP_REFRESH_MS = 5 * 60 * 1000;
 /** Coinbase's candle is in a few seconds after its minute closes. */
 const CB_REFRESH_LAG_MS = 4000;
@@ -1528,7 +1535,7 @@ export class CardView {
     const { market, symbol } = this.card;
     const key = `${market}:${symbol}`;
     if (this.checkCache.key !== key) {
-      this.checkCache = { key, crowd: null, crowdAt: 0, cb: undefined };
+      this.checkCache = { key, crowd: null, crowdAt: 0, cb: undefined, baseline: null, baselineAt: 0 };
       this.checkLevels = [];
       this.checklist.message(t('條件檢查計算中…'));
     }
@@ -1549,8 +1556,9 @@ export class CardView {
       const closed = (rows, step) => (rows || []).filter((b) => b.time + step <= nowSec);
       const soft = (p) => Promise.resolve(p).catch(() => null);
       const crowdStale = !cache.crowd || now - cache.crowdAt > CHECK_CROWD_MS;
+      const slotStale = !cache.baseline || now - cache.baselineAt > CHECK_SLOT_MS;
       const cbProduct = this.checkProduct(spotSymbol || perpSymbol);
-      const [bars, oiRows, spot, spot1m, h1, h4, crowd, ls5, funding, cb, usdt] = await Promise.all([
+      const [bars, oiRows, spot, spot1m, h1, h4, crowd, ls5, funding, cb, usdt, slotBars] = await Promise.all([
         soft(perp.getRange(perpSymbol, '5m', now - 24 * 3600 * 1000, now)),
         soft(perp.getOpenInterestHist(perpSymbol, '5m', now - 24 * 3600 * 1000 - 300_000, now)),
         spotSymbol ? soft(this.feedFor('spot').getRange(spotSymbol, '5m', now - 2 * 3600 * 1000, now)) : null,
@@ -1562,6 +1570,7 @@ export class CardView {
         soft(perp.getFunding(perpSymbol)),
         cbProduct ? soft(this.feed.coinbaseCandles(cbProduct.product, 60, nowSec - 30 * 60, nowSec)) : null,
         cbProduct && cbProduct.quote === 'USDT' ? soft(this.feed.coinbaseCandles('USDT-USD', 60, nowSec - 30 * 60, nowSec)) : null,
+        slotStale ? soft(perp.getRange(perpSymbol, '5m', now - CHECK_SLOT_DAYS * 24 * 3600 * 1000, now)) : null,
       ]);
       if (seq !== this.checkSeq || this.destroyed || !this.chart) return;
       if (crowdStale && crowd) {
@@ -1569,6 +1578,11 @@ export class CardView {
         cache.crowdAt = now;
       }
       if (cbProduct && cb === null) cache.cb = null; // none on Coinbase: stop asking
+      // Without it the burst reads fall back to the last 24 hours' median.
+      if (slotStale && slotBars && slotBars.length) {
+        cache.baseline = slotBaseline(closed(slotBars, 300));
+        cache.baselineAt = now;
+      }
       const b5 = closed(bars, 300);
       if (!b5.length) {
         this.checklist.message(t('條件檢查載入失敗'));
@@ -1616,6 +1630,7 @@ export class CardView {
         h1: closed(h1, 3600),
         h4: closed(h4, 4 * 3600),
         levels: this.liqMapOn() ? this.checkLevels : [],
+        baseline: cache.baseline,
       });
       const stamp = new Date(now).toTimeString().slice(0, 5);
       this.checklist.render(result, stamp);

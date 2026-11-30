@@ -12,6 +12,7 @@ import {
   readCrowd,
   readTop,
   readFlush,
+  slotBaseline,
   readFunding,
   readSession,
   readTrend,
@@ -117,11 +118,13 @@ await test('flow: covering leads is neutral, and no OI is n/a', () => {
   assert.equal(readFlow({ bars, oi: new Map() }).state, 'na');
 });
 
-await test('spot: a rise bought only on the perpetual is bearish; spot buying is bullish', () => {
+await test('spot: a rise bought only on the perpetual is shown but neutral; spot buying is bullish', () => {
   const { bars } = tape(20);
   for (let i = 8; i < 20; i++) bars[i] = { ...bars[i], buyVolume: 8, close: 100 + i * 0.05 };
   const flatSpot = tape(20).bars;
-  assert.equal(readSpot({ bars, spot: flatSpot }).key, 'spotNotFollowing');
+  const notFollowing = readSpot({ bars, spot: flatSpot });
+  assert.equal(notFollowing.key, 'spotNotFollowing');
+  assert.equal(notFollowing.state, 'neutral');
   const buyingSpot = flatSpot.map((b) => ({ ...b, buyVolume: 7 }));
   assert.equal(readSpot({ bars, spot: buyingSpot }).state, 'bull');
   const sellingSpot = flatSpot.map((b) => ({ ...b, buyVolume: 3 }));
@@ -163,6 +166,70 @@ await test('flush: a burst with OI falling, on a down bar bullish, on an up bar 
   bars[i] = { ...bars[i], open: 99, close: 100 };
   assert.equal(readFlush({ bars, oi }).state, 'bear');
   assert.equal(readFlush(tape()).key, 'flushNone');
+});
+
+/** `days` days of 5m bars from a UTC midnight, volume 10, except `loud` (seconds of day) at `loudVol`. */
+function weeks(days, loud = [], loudVol = 40) {
+  const start = Date.UTC(2026, 10, 2) / 1000; // a Monday
+  const bars = [];
+  const oi = new Map();
+  for (let i = 0; i < days * 288; i++) {
+    const time = start + i * 300;
+    const volume = loud.includes(time % 86400) ? loudVol : 10;
+    bars.push({ time, open: 100, high: 100.1, low: 99.9, close: 100, volume, buyVolume: volume / 2 });
+    oi.set(time, 1000);
+  }
+  return { bars, oi, start };
+}
+
+await test('slot baseline: the same slot on earlier days of the same kind, not the bar itself', () => {
+  const open = 13.5 * 3600; // 13:30 UTC, the US open
+  const { bars, start } = weeks(28, [open]);
+  const base = slotBaseline(bars);
+  // A weekday's 13:30 is measured against earlier weekdays' 13:30 (all 40)...
+  const lastMonday = start + 21 * 86400 + open;
+  assert.equal(base(lastMonday), 40);
+  // ...a quiet slot against quiet ones...
+  assert.equal(base(lastMonday + 3600), 10);
+  // ...and a slot with too few days behind it has none.
+  assert.ok(Number.isNaN(base(start + 86400 + open)));
+  // Weekends are their own kind: Saturday 13:30 has only Saturdays and Sundays behind it.
+  const saturday = start + 19 * 86400 + open;
+  assert.equal(base(saturday), 40);
+});
+
+await test('flush: a burst that is usual for its slot is not a flush; an unusual one is', () => {
+  const open = 13.5 * 3600;
+  const { bars, oi, start } = weeks(22, [open]);
+  const baseline = slotBaseline(bars);
+  // The last weekday's 13:30 bar: down, 4x the day's median, OI -1%.
+  const t = start + 21 * 86400 + open;
+  const i = bars.findIndex((b) => b.time === t);
+  bars[i] = { ...bars[i], open: 100, close: 99 };
+  oi.set(t + 300, 990);
+  const upTo = bars.slice(0, i + 1);
+  // Against the day's median it looks forced; against its slot it is an ordinary US open.
+  assert.equal(readFlush({ bars: upTo, oi }).state, 'bull');
+  assert.equal(readFlush({ bars: upTo, oi, baseline }).key, 'flushNone');
+  // Three times its slot's usual volume is a flush either way.
+  bars[i] = { ...bars[i], volume: 130 };
+  assert.equal(readFlush({ bars: bars.slice(0, i + 1), oi, baseline }).state, 'bull');
+});
+
+await test('liq: acceleration is measured against the slot too', () => {
+  const open = 13.5 * 3600;
+  const { bars, oi, start } = weeks(22, [open]);
+  const baseline = slotBaseline(bars);
+  const t = start + 21 * 86400 + open;
+  const i = bars.findIndex((b) => b.time === t);
+  // The bar reaches a short pool at 100.5 and closes back under it.
+  bars[i] = { ...bars[i], high: 100.5 };
+  const upTo = bars.slice(0, i + 2);
+  const level = { side: 'short', price: 100.5, t: (t - 60) * 1000 };
+  const now = (upTo[upTo.length - 1].time + 300) * 1000;
+  // 4x the day's median reads as acceleration; for this slot it is ordinary, so it stalled.
+  assert.equal(readLiq({ levels: [level], bars: upTo, oi, price: 100, now }).key, 'liqAccel');
+  assert.equal(readLiq({ levels: [level], bars: upTo, oi, price: 100, now, baseline }).key, 'liqStall');
 });
 
 await test('funding: scaled to 8 hours, negative bullish, hot bearish', () => {
