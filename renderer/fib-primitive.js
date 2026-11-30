@@ -14,8 +14,31 @@
  * *now*. The anchors are drawn as handles, which is also where it is grabbed.
  */
 
-/** The ratios worth the vertical room on a card this size. */
-export const FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+/**
+ * The ratios a card can show besides 0 and 1, which are always drawn: they are
+ * the anchors. `a` is the 100% end, so a ratio below 0 lies past the swing's
+ * end (where a breakout of it would run to) and one above 1 past its start.
+ * Strings, as the card stores them, so 0.5 cannot come back as 0.50000001.
+ */
+export const FIB_CHOICES = {
+  retrace: ['0.236', '0.382', '0.5', '0.618', '0.65', '0.705', '0.786', '0.886'],
+  beyondEnd: ['-0.272', '-0.618', '-1', '-1.618', '-2.618'],
+  beyondStart: ['1.272', '1.618', '2', '2.618'],
+};
+/** What a card shows until the user picks: the ratios worth the room on a card this size. */
+export const FIB_DEFAULT = ['0.236', '0.382', '0.5', '0.618', '0.786'];
+const FIB_ALL = [...FIB_CHOICES.retrace, ...FIB_CHOICES.beyondEnd, ...FIB_CHOICES.beyondStart];
+
+/** A card's chosen ratios as numbers, 0 and 1 included, low to high. Unknown ones are dropped. */
+export function fibRatios(levels) {
+  const picked = Array.isArray(levels) ? levels.filter((x) => FIB_ALL.includes(x)) : FIB_DEFAULT;
+  return [...new Set([0, 1, ...picked.map(Number)])].sort((x, y) => x - y);
+}
+
+/** 0.618 as 61.8%, -0.272 as -27.2%. */
+export function fibLabel(ratio) {
+  return `${(ratio * 100).toFixed(1).replace(/\.0$/, '')}%`.replace('-', '−');
+}
 
 /** How near the pointer must be, in px, to take a handle. */
 const HANDLE_GRAB_PX = 7;
@@ -98,6 +121,7 @@ export class FibPrimitive {
     this.activeId = null;
     this.hover = null;
     this.layout = [];
+    this.ratios = fibRatios(FIB_DEFAULT);
     this.requestUpdate = null;
     this.views = [new FibPaneView(this)];
     /** Hidden by the rail's eye: kept, not drawn, and not grabbable. */
@@ -139,6 +163,14 @@ export class FibPrimitive {
     this.update();
   }
 
+  /** Which ratios to draw, as a card stores them (fibRatios). */
+  setRatios(levels) {
+    const next = fibRatios(levels);
+    if (next.join() === this.ratios.join()) return;
+    this.ratios = next;
+    this.update();
+  }
+
   setHover(hit) {
     const key = hit ? `${hit.id}:${hit.end}` : null;
     if (key === (this.hover ? `${this.hover.id}:${this.hover.end}` : null)) return;
@@ -162,12 +194,13 @@ export class FibPrimitive {
       // `a` is where the swing started, so it is the 100% end.
       const span = fib.b.price - fib.a.price;
       const rows = [];
-      for (const ratio of FIB_RATIOS) {
+      for (const ratio of this.ratios) {
         const price = fib.b.price - span * ratio;
+        // An extension of a big swing can run below zero.
+        if (!(price > 0)) continue;
         const y = this.card.priceToY(price);
         if (y === null) continue;
-        const pct = `${(ratio * 100).toFixed(1).replace(/\.0$/, '')}%`;
-        rows.push({ y, label: `${pct}  ${this.card.formatPrice(price)}` });
+        rows.push({ y, label: `${fibLabel(ratio)}  ${this.card.formatPrice(price)}` });
       }
       const hover = (end) => !!this.hover && this.hover.id === fib.id && this.hover.end === end;
       out.push({

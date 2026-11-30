@@ -533,6 +533,37 @@ button {
   left: 6px;
 }
 
+/* Ratios switched on and off one by one (the Fib menu): a wrapped row of chips. */
+.card__rail-menu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  width: 200px;
+  padding: 2px 4px 4px;
+}
+
+.card__rail-menu-chip {
+  padding: 2px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.card__rail-menu-chip:hover {
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--ink);
+}
+
+.card__rail-menu-chip.is-current {
+  border-color: rgba(214, 196, 240, 0.6);
+  background: rgba(186, 164, 216, 0.2);
+  color: #e4d6f7;
+}
+
 /*
  * Groups of display layers (toolbar.js CATEGORIES): a rail button that opens
  * a panel of named rows. The small corner mark says "this opens a group",

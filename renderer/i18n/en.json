@@ -980,5 +980,10 @@
   "量能與買賣力道：成交量、CVD、足跡圖、大單與倉位判讀、掛單牆、Coinbase 溢價": "Volume and order flow: volume, CVD, footprint, big orders and the position read, order walls, Coinbase premium",
   "估計清算區標示": "Estimated levels: marking",
   "主要價位都標（每邊最多 8 個）": "Every major level (up to 8 a side)",
-  "只標每邊最近的一大塊": "Only the nearest big pool a side"
+  "只標每邊最近的一大塊": "Only the nearest big pool a side",
+  "斐波那契回撤：拖曳畫出波段（從起點拖到終點）。按右鍵選要顯示哪些比例，包括往上往下的延伸": "Fib retracement: drag across the swing, from its start to its end. Right-click to choose which ratios to show, extensions up and down included",
+  "0 和 1 之間（回撤）": "Between 0 and 1 (retracement)",
+  "0 之外（終點再過去）": "Beyond 0 (past the swing's end)",
+  "1 之外（起點再過去）": "Beyond 1 (past the swing's start)",
+  "恢復預設": "Back to the default"
 }

@@ -8,6 +8,7 @@
  */
 
 import { CardChart } from './chart.js';
+import { FIB_DEFAULT } from './fib-primitive.js';
 import { t } from './i18n.js';
 import { SettingsPanel } from './ui/settings-panel.js';
 import { TradeController } from './trade/trade-controller.js';
@@ -681,6 +682,17 @@ export class CardView {
     }
     if (id === 'check') {
       this.onPatch({ showChecklist: !this.card.showChecklist });
+      return;
+    }
+    // The Fib tool's right-click menu: a ratio switched on or off, or back to
+    // the default set. It leaves the armed tool as it is.
+    if (id === 'fib' && value) {
+      if (value === 'reset') this.onPatch({ fibLevels: FIB_DEFAULT.slice() });
+      else if (value.startsWith('lv:')) {
+        const level = value.slice(3);
+        const now = Array.isArray(this.card.fibLevels) ? this.card.fibLevels : FIB_DEFAULT;
+        this.onPatch({ fibLevels: now.includes(level) ? now.filter((x) => x !== level) : [...now, level] });
+      }
       return;
     }
     if (id === 'cvd') {
@@ -1841,6 +1853,7 @@ export class CardView {
     this.toolbar.setMenuValue('boll', `len:${this.card.bollPeriod || '20'}`, 'len');
     this.toolbar.setMenuValue('boll', `mult:${this.card.bollMult || '2'}`, 'mult');
     this.toolbar.setToggled('check', this.card.showChecklist === true);
+    this.toolbar.setMenuChecks('fib', 'lv', Array.isArray(this.card.fibLevels) ? this.card.fibLevels : FIB_DEFAULT);
     this.toolbar.setMenuValue('cvd', this.card.showCvd ? 'on' : 'off');
     this.toolbar.setMenuValue('cvd', `anchor:${this.card.cvdAnchor || 'none'}`, 'anchor');
     this.toolbar.setMenuValue('flow', this.card.flow || 'off');
@@ -3225,6 +3238,7 @@ export class CardView {
    */
   renderFibs() {
     if (!this.chart) return;
+    this.chart.fibLayer.setRatios(this.card.fibLevels);
     this.chart.fibLayer.set(this.fibs, this.drawingFib, this.activeFibId);
   }
 
@@ -4072,6 +4086,7 @@ export class CardView {
         else this.chart.setFootprint(this.fpBook, Number(next.fpRatio) || 3);
       }
       if (!!next.hideDrawings !== !!prev.hideDrawings) this.chart.setDrawingsHidden(next.hideDrawings);
+      if (String(next.fibLevels) !== String(prev.fibLevels)) this.chart.fibLayer.setRatios(next.fibLevels);
       const htfChanged = next.showHtf !== prev.showHtf || (next.htfInterval || '4h') !== (prev.htfInterval || '4h');
       if (htfChanged && !marketChanged) {
         // A new interval is a new stream and new bars: drop the old first.

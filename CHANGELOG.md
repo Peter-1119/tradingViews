@@ -6,6 +6,7 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
+- **Fib ratios to choose, extensions included**: right-click the Fib button to switch ratios on and off: retracements between 0 and 1 (0.236 to 0.886, with 0.65 and 0.705 added), and extensions past either end of the swing (−0.272 to −2.618 past its end, 1.272 to 2.618 past its start). Per card; the default is the old set.
 - **Liquidation levels in detail**: the estimate marks every major pool, up to eight a side within ±12%, nearest first, with size, price and distance; those off screen are listed at the edge in price order. The old single name a side is still in the menu. The Coinglass-like model now uses leverage tiers fitted to Coinglass's table: against two new tables of it the $500 groups out to ±11% correlate 0.96, up from 0.44, and the totals match.
 - **Toolbar grouped**: the drawing tools stay one click away; the twenty-odd display layers moved into four groups, each a rail button opening a panel of the layers by name: levels and structure, indicators, volume and order flow, positioning and derivatives. A group lights up while any of its layers is on.
 - **Bollinger Bands**: over the candles, the simple average of the closes and bands a number of standard deviations either side, computed as TradingView does (population deviation). Length 10 / 20 / 50 and width 1.5 / 2 / 2.5 / 3, default 20 and 2; updated tick by tick.

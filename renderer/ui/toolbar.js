@@ -25,6 +25,7 @@
 import { el } from '../util.js';
 import { anchorLabel } from '../sessions.js';
 import { t } from '../i18n.js';
+import { FIB_CHOICES } from '../fib-primitive.js';
 
 /** 14x14 viewBox, 1.5px stroke -- legible at the size the card can spare. */
 const ICONS = {
@@ -144,7 +145,22 @@ export const TOOLS = [
   { id: 'trend', label: t('趨勢線'), hint: t('趨勢線（兩點連線）：拖曳畫出，或點兩下各點一個端點。拖端點調整、拖線移動、雙擊刪除') },
   { id: 'alert', label: t('價格提醒'), hint: t('價格／成交量提醒：點在 K 線上設價格，點在成交量柱上設成交量（或滑鼠在圖上按 Alt+A）。到達時通知一次，卡片隱藏時也會提醒') },
   { id: 'measure', label: t('量測'), hint: t('量測區間:直接拖曳') },
-  { id: 'fib', label: t('斐波那契'), hint: t('斐波那契回撤:拖曳畫出波段') },
+  {
+    id: 'fib',
+    label: t('斐波那契'),
+    hint: t('斐波那契回撤：拖曳畫出波段（從起點拖到終點）。按右鍵選要顯示哪些比例，包括往上往下的延伸'),
+    // A drawing tool first: a click arms it, a right-click opens its options.
+    contextMenu: true,
+    menu: [
+      { heading: t('0 和 1 之間（回撤）') },
+      { chips: FIB_CHOICES.retrace, group: 'lv' },
+      { heading: t('0 之外（終點再過去）') },
+      { chips: FIB_CHOICES.beyondEnd, group: 'lv' },
+      { heading: t('1 之外（起點再過去）') },
+      { chips: FIB_CHOICES.beyondStart, group: 'lv' },
+      { value: 'reset', label: t('恢復預設') },
+    ],
+  },
   { id: 'rect', label: t('矩形'), hint: t('矩形區間:拖曳畫出。拖邊框移動、拖角調整、雙擊內部刪除') },
   {
     id: 'vp',
@@ -449,7 +465,15 @@ export class Toolbar {
         title: tool.hint,
         html: icon(tool.id),
         class: tool.id === active ? 'is-active' : '',
-        onclick: () => (tool.menu ? this.toggleMenu(tool.id) : onSelect(tool.id)),
+        onclick: () => (tool.menu && !tool.contextMenu ? this.toggleMenu(tool.id) : onSelect(tool.id)),
+        // Kept from the window's own right-click, which opens the settings panel.
+        oncontextmenu: tool.contextMenu
+          ? (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              this.toggleMenu(tool.id);
+            }
+          : null,
       });
       this.buttons.set(tool.id, button);
       if (tool.menu) this.menus.set(tool.id, this.buildMenu(tool));
@@ -540,6 +564,25 @@ export class Toolbar {
       { hidden: true },
       back.concat(tool.menu.map((option) => {
         if (option.heading) return el('div.card__rail-menu-heading', { text: option.heading });
+        // Several to switch on and off at once: a row of chips that keeps the
+        // menu open, values `${group}:${chip}`.
+        if (option.chips) {
+          return el(
+            'div.card__rail-menu-chips',
+            {},
+            option.chips.map((chip) => {
+              const value = `${option.group}:${chip}`;
+              const item = el('button.card__rail-menu-chip', {
+                type: 'button',
+                text: chip.replace('-', '\u2212'),
+                onclick: () => this.onSelect(tool.id, value),
+              });
+              item.dataset.group = option.group;
+              items.set(value, item);
+              return item;
+            })
+          );
+        }
         const item = el('button.card__rail-menu-item', {
           type: 'button',
           text: typeof option.label === 'function' ? option.label() : option.label,
@@ -619,6 +662,16 @@ export class Toolbar {
       if (item.dataset.group === group) item.classList.toggle('is-current', key === value);
     }
     if (!group) this.setToggled(id, value && value !== 'off');
+  }
+
+  /** Tick every chip of a group that is in `values` (its chip names, without the group). */
+  setMenuChecks(id, group, values) {
+    const menu = this.menus.get(id);
+    if (!menu) return;
+    const on = new Set(values.map((v) => `${group}:${v}`));
+    for (const [key, item] of menu.items) {
+      if (item.dataset.group === group) item.classList.toggle('is-current', on.has(key));
+    }
   }
 
   /**

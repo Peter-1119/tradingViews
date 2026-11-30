@@ -27,7 +27,15 @@ Pick **trend line** (the diagonal icon), then **drag** from one point to another
 
 ## Fib retracements
 
-Pick Fib retracement and drag across the swing. Drag the end dots to adjust; double-click a dot to delete. The retracement lines span the full chart width: on a card this small, what you want to know is how far price is from each level now.
+Pick Fib retracement and drag across the swing, from where it started to where it ended. Drag the end dots to adjust; double-click a dot to delete. The retracement lines span the full chart width: on a card this small, what you want to know is how far price is from each level now.
+
+**Right-click the Fib button** to choose which ratios are drawn. 0 (the swing's end) and 1 (its start) are always drawn; the rest are chips to switch on and off, and the menu stays open while you pick:
+
+- **Between 0 and 1**, the retracements: 0.236, 0.382, 0.5, 0.618, 0.65, 0.705, 0.786, 0.886.
+- **Beyond 0**, past the swing's end: −0.272, −0.618, −1, −1.618, −2.618. These are the usual extension targets: on a swing drawn from a low up to a high they lie above the high, on one drawn down they lie below the low.
+- **Beyond 1**, past the swing's start: 1.272, 1.618, 2, 2.618.
+
+The numbers follow TradingView's: −0.618 there is the same line, which some call the 1.618 extension. The default is 0.236, 0.382, 0.5, 0.618 and 0.786, and *Back to the default* returns to it. The choice belongs to the card and applies to every Fib on it.
 
 ## Rectangles
 

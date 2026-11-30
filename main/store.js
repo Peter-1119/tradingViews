@@ -156,6 +156,19 @@ function pick(value, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
 }
 
+/** Kept in step with FIB_CHOICES in renderer/fib-primitive.js. */
+const FIB_LEVELS = [
+  '0.236', '0.382', '0.5', '0.618', '0.65', '0.705', '0.786', '0.886',
+  '-0.272', '-0.618', '-1', '-1.618', '-2.618',
+  '1.272', '1.618', '2', '2.618',
+];
+const FIB_LEVELS_DEFAULT = ['0.236', '0.382', '0.5', '0.618', '0.786'];
+
+function pickFibLevels(value) {
+  if (!Array.isArray(value)) return FIB_LEVELS_DEFAULT.slice();
+  return FIB_LEVELS.filter((x) => value.includes(x));
+}
+
 function pickMarket(value) {
   return pick(value, MARKETS, 'spot');
 }
@@ -259,6 +272,8 @@ function sanitizeCard(raw, index = 0) {
     showBoll: card.showBoll === true,
     bollPeriod: pick(card.bollPeriod, ['10', '20', '50'], '20'),
     bollMult: pick(card.bollMult, ['1.5', '2', '2.5', '3'], '2'),
+    // The Fib ratios drawn besides 0 and 1 (renderer/fib-primitive.js FIB_CHOICES).
+    fibLevels: pickFibLevels(card.fibLevels),
     // The condition checklist panel (checklist.js), five-minute reads.
     showChecklist: card.showChecklist === true,
     // Cumulative volume delta pane; cvdAnchor: summed from the first bar
