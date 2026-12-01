@@ -23,6 +23,7 @@ import { lsPeriodFor, bucketLongShort, mergeSamples, crowdContext, bucketContext
 import { oiPoints, bucketOI, historyRecords, onHistoryGrid, OI_MAX_GAP_SEC, OI_HISTORY_STEP_SEC } from './open-interest.js';
 import { WINDOWS as POSITION_WINDOWS } from './position.js';
 import { buildLiquidationMap, buildCombinedMap, LEVERAGE_CG } from './liquidation-map.js';
+import { LiqAlertTracker, atr as averageTrueRange } from './liq-alerts.js';
 import { evaluate as evaluateChecklist, slotBaseline } from './checklist.js';
 import { ChecklistPanel } from './checklist-view.js';
 import { granularityFor, usdtGranularity, flowStepFor, premiumPerBar, cvdPerBar } from './coinbase.js';
@@ -139,6 +140,8 @@ const CHECK_CROWD_MS = 15 * 60 * 1000;
 const CHECK_SLOT_DAYS = 28;
 const CHECK_SLOT_MS = 6 * 3600 * 1000;
 const LIQ_MAP_REFRESH_MS = 5 * 60 * 1000;
+/** Liquidation-pool alerts: how often a quiet episode is checked for its end. */
+const LIQ_ALERT_TICK_MS = 10 * 1000;
 /** Coinbase's candle is in a few seconds after its minute closes. */
 const CB_REFRESH_LAG_MS = 4000;
 /** Below this bar spacing the rows have no room; turning it on zooms in. */
@@ -213,6 +216,10 @@ export class CardView {
     /** {symbol, bars, oi} behind the estimated map, topped up on each rebuild. */
     this.liqMapData = null;
     this.liqMapTimer = null;
+    /** Pool breaks, grouped into notifications (liq-alerts.js); a key says what it watches. */
+    this.liqAlerts = null;
+    this.liqAlertKey = '';
+    this.liqAlertTimer = null;
     this.cbSeq = 0;
     this.cbTimer = null;
     this.cbKey = null;
@@ -657,11 +664,12 @@ export class CardView {
       if (value.startsWith('top:')) {
         const liq = this.liqReal() ? this.card.liq : 'both';
         this.onPatch({ liqTop: value.slice(4), liq });
-      } else if (value.startsWith('model:') || value.startsWith('detail:')) {
-        // A model or the marking is about the estimate: it turns the map on if it was off.
+      } else if (value.startsWith('model:') || value.startsWith('detail:') || value.startsWith('alert:')) {
+        // A model, the marking or the alerts are about the estimate: they turn the map on if it was off.
         const liq = this.liqMapOn() ? this.card.liq : this.card.liq === 'real' ? 'both' : 'map';
         if (value.startsWith('model:')) this.onPatch({ liqModel: value.slice(6), liq });
-        else this.onPatch({ liqDetail: value.slice(7), liq });
+        else if (value.startsWith('detail:')) this.onPatch({ liqDetail: value.slice(7), liq });
+        else this.onPatch({ liqAlert: value === 'alert:on', liq: value === 'alert:on' ? liq : this.card.liq });
       } else this.onPatch({ liq: value });
       return;
     }
@@ -1383,6 +1391,46 @@ export class CardView {
     return this.card.liqModel === 'cg' ? 'cg' : 'net';
   }
 
+  liqAlertOn() {
+    return this.card.liqAlert === true && this.liqMapOn();
+  }
+
+  /**
+   * The tracker for this card's pools, made afresh when what it watches
+   * changes (symbol, market, model), and dropped when the alerts are off.
+   */
+  liqAlertTracker() {
+    if (!this.liqAlertOn()) {
+      this.stopLiqAlerts();
+      return null;
+    }
+    const key = `${this.card.market}:${this.card.symbol}:${this.liqModel()}`;
+    if (!this.liqAlerts || this.liqAlertKey !== key) {
+      this.liqAlerts = new LiqAlertTracker();
+      this.liqAlertKey = key;
+      clearInterval(this.liqAlertTimer);
+      this.liqAlertTimer = setInterval(() => {
+        if (this.liqAlerts) this.sendLiqAlerts(this.liqAlerts.tick(Date.now()));
+      }, LIQ_ALERT_TICK_MS);
+    }
+    return this.liqAlerts;
+  }
+
+  stopLiqAlerts() {
+    clearInterval(this.liqAlertTimer);
+    this.liqAlertTimer = null;
+    this.liqAlerts = null;
+    this.liqAlertKey = '';
+  }
+
+  sendLiqAlerts(notes) {
+    if (this.destroyed || !notes || !notes.length) return;
+    for (const n of notes) {
+      console.log(`[card] liq alert ${this.card.symbol} ${n.kind} ${n.side} x${n.count} ${n.from}->${n.to} at ${n.price}`);
+      window.stockcard.liqAlert({ ...n, symbol: this.card.symbol, market: this.card.market });
+    }
+  }
+
   applyLiqOptions() {
     if (!this.chart) return;
     this.chart.setLiqOptions(
@@ -1460,10 +1508,12 @@ export class CardView {
       if (!data) this.chart.setLiqMap(null, 'loading');
       // From the newest closed bar held, or the whole window the first time.
       const from = data && data.bars.length ? data.bars[data.bars.length - 1].time * 1000 : now - span;
-      const [bars, oi, venues] = await Promise.all([
+      const [bars, oi, venues, hourly] = await Promise.all([
         perp.getRange(perpSymbol, '5m', from, now),
         perp.getOpenInterestHist(perpSymbol, '5m', from - 300_000, now),
         model === 'cg' ? perp.venueHistory(perpSymbol, from - 300_000, now).catch(() => null) : null,
+        // The pool alerts measure "far" in hourly ATRs.
+        this.liqAlertOn() ? perp.getRange(perpSymbol, '1h', now - 20 * 3600 * 1000, now).catch(() => null) : null,
       ]);
       if (seq !== this.liqMapSeq || this.destroyed || !this.chart) return;
       const cutoff = (now - span) / 1000;
@@ -1506,6 +1556,11 @@ export class CardView {
       const live = this.chart.bars[this.chart.bars.length - 1];
       if (map && live) map.touch(live.high, live.low);
       this.chart.setLiqMap(map, map ? 'ready' : 'failed');
+      const tracker = map && live ? this.liqAlertTracker() : null;
+      if (tracker) {
+        if (hourly && hourly.length) tracker.setAtr(averageTrueRange(hourly.filter((b) => b.closed !== false)));
+        tracker.updateLevels(map.levels(live.close), live.close, Date.now());
+      }
     } catch (err) {
       if (seq !== this.liqMapSeq || this.destroyed) return;
       console.error('[card] liquidation map failed', err);
@@ -1879,6 +1934,7 @@ export class CardView {
     this.toolbar.setMenuValue('liq', `top:${this.card.liqTop || '5'}`, 'top');
     this.toolbar.setMenuValue('liq', `model:${this.liqModel()}`, 'model');
     this.toolbar.setMenuValue('liq', `detail:${this.card.liqDetail === 'few' ? 'few' : 'many'}`, 'detail');
+    this.toolbar.setMenuValue('liq', `alert:${this.card.liqAlert === true ? 'on' : 'off'}`, 'alert');
     this.toolbar.setMenuValue('walls', this.card.walls || 'off');
     this.toolbar.setMenuValue('walls', `sens:${this.card.wallsSens || '10'}`, 'sens');
     this.toolbar.setMenuValue('htf', this.card.showHtf ? this.htfInterval() : 'off');
@@ -3475,6 +3531,7 @@ export class CardView {
     this.destroyed = true;
     this.loadSeq += 1; // invalidate any in-flight load
     clearTimeout(this.liqMapTimer);
+    this.stopLiqAlerts();
     clearTimeout(this.checkTimer);
     clearTimeout(this.cbTimer);
     if (this.offStatus) this.offStatus.forEach((off) => off());
@@ -3649,6 +3706,7 @@ export class CardView {
         if (this.destroyed) return;
         this.chart.update(bar);
         this.lastBar = bar;
+        if (this.liqAlerts && Number.isFinite(bar.close)) this.sendLiqAlerts(this.liqAlerts.onPrice(bar.close, Date.now()));
         this.renderQuote();
         if (this.periodLevelsData && this.periodLevelsData.length) {
           const moved = updateCurrentExtremes(this.periodLevelsData, bar);
@@ -4052,6 +4110,12 @@ export class CardView {
       if (next.liqModel !== prev.liqModel && this.liqMapOn() && next.liq === prev.liq && !symbolChanged && !marketChanged) {
         this.liqMapData = null;
         this.loadLiqMap();
+      }
+      const liqWatchChanged = next.symbol !== prev.symbol || marketChanged || next.liqModel !== prev.liqModel;
+      if (next.liqAlert !== prev.liqAlert || next.liq !== prev.liq || liqWatchChanged) {
+        // Pools named for another symbol or model are not this one's: the next map names them afresh.
+        this.stopLiqAlerts();
+        if (next.liqAlert && !prev.liqAlert && next.liq === prev.liq && this.liqMapOn() && !symbolChanged) this.loadLiqMap();
       }
       if (next.liq !== prev.liq || next.liqTop !== prev.liqTop || next.liqDetail !== prev.liqDetail) {
         this.applyLiqOptions();

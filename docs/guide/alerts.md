@@ -2,7 +2,7 @@
 
 # Alerts
 
-Three kinds: **price** alerts, **volume** alerts, and **range** alerts that say where the price sits in its recent volume distribution. Order fills and TP / SL triggers notify you too; see [Trading](trading.md#fill-alerts).
+Three kinds: **price** alerts, **volume** alerts, and **range** alerts that say where the price sits in its recent volume distribution. Order fills and TP / SL triggers notify you too; see [Trading](trading.md#fill-alerts). A card can also notify you when price breaks through the [estimated liquidation levels](#liquidation-level-alerts).
 
 None of them make a sound (by request). How each one reaches you, including while a game is running, is at the [end of this page](#how-notifications-reach-you).
 
@@ -26,6 +26,29 @@ The same bell (or `Alt+A`), but click **on the volume bars** instead of the cand
 - It fires the first time **one bar** of the card's current interval reaches that volume (in USDT), then is removed.
 - Set below the forming bar's volume, it waits for the next bar instead of firing at once.
 - The line shows only on the interval it was set on. Drag its label to change it, ✕ to delete.
+
+## Liquidation-level alerts
+
+In the liquidations menu (two triangles), **Notify on breaking an estimated level → On** sends a notification when the price breaks through the [estimated liquidation pools](order-flow.md#liquidations). If the estimate was off, this turns it on. Each card has its own setting.
+
+A breakout often runs through several pools in a few minutes, so the breaks of one move count as **one event**:
+
+| When | What is sent |
+| --- | --- |
+| The first pool broken | At once: which pool, its size, the price |
+| More pools broken in the same direction | Held. After ten minutes without another break, or half an hour after the first, one summary of the whole move: how many pools, from which price to which, and the total |
+| The move goes **far** | At once, without waiting, when either holds: price has gone another **hourly ATR** (the average range of the last 14 one-hour bars) past the last notification; or it broke the **largest pool** on that side |
+
+- "Far" is measured in ATRs, not percent, because coins move differently: BTC's hourly ATR is about 1%, ZEC's about 3%.
+- Only pools at least half the size of that side's largest are watched. Pools closer together than half an ATR count as one.
+- Price chopping back through the side just notified within 30 minutes, without going an ATR further, goes into the summary instead of a new notification.
+- At most four notifications an hour per card. A break on the other side ends the event and starts a new one.
+
+A replay of 2026-11-24 to 12-01 gave about 1.7 notifications a day on BTC, 2.1 on ETH and 6.6 on ZEC; ZEC moved 16% in one day that week.
+
+- **Delivery:** like a price alert, following the toast and flash preferences, with no sound.
+- **Only while the card is open.**
+- **Estimated levels:** the alerts fire on estimates, so read them with the caveats in [Order flow](order-flow.md#liquidations).
 
 ## Range alerts
 

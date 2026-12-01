@@ -122,7 +122,7 @@ A perpetual's book takes about a minute and a half to fill out; the legend says 
 
 ## Liquidations
 
-The **two-triangle** icon: Off / Recorded + estimated levels / Recorded only / Estimated only, which bars to mark: the coin's top 10%, 5% or 2% of bars by liquidations; the estimate's model: *Conservative* (Binance, 30 days, closed positions taken off) or *Coinglass-like* (Binance, Bybit and OKX, 7 days, nothing taken off); and how the estimate is marked: *every major level* (the default) or *only the nearest big pool a side*.
+The **two-triangle** icon: Off / Recorded + estimated levels / Recorded only / Estimated only, which bars to mark: the coin's top 10%, 5% or 2% of bars by liquidations; the estimate's model: *Conservative* (Binance, 30 days, closed positions taken off) or *Coinglass-like* (Binance, Bybit and OKX, 7 days, nothing taken off); how the estimate is marked: *every major level* (the default) or *only the nearest big pool a side*; and whether to be [notified when price breaks through it](alerts.md#liquidation-level-alerts).
 
 Two layers, for two questions.
 

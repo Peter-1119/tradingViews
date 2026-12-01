@@ -177,6 +177,54 @@ function fireFill(batch) {
   deliverManual({ symbol: batch.symbol, market: 'perp', kind: 'fill' }, {}, title, body, { broadcast: false });
 }
 
+/** An estimated level's price, rounded: six significant figures (61,414 on BTC, 795.601 on ZEC). */
+function priceText(value) {
+  return Number(Number(value).toPrecision(6)).toLocaleString('en-US', { maximumFractionDigits: 8 });
+}
+
+/**
+ * Price broke through estimated liquidation pools on a card
+ * (renderer/liq-alerts.js groups the breaks of one move). The card asked for
+ * these by name, so they go like a price alert: the toast and flash
+ * preferences, not the range alerts' switches. The payload comes from a
+ * renderer: only known kinds and sides and finite numbers pass.
+ */
+function fireLiq(payload = {}) {
+  const { symbol, market, kind, side } = payload;
+  const nums = ['count', 'from', 'to', 'usd', 'price'].map((k) => Number(payload[k]));
+  if (
+    typeof symbol !== 'string' ||
+    !/^[A-Z0-9]{2,30}$/.test(symbol) ||
+    !['spot', 'perp'].includes(market) ||
+    !['start', 'far', 'top', 'summary'].includes(kind) ||
+    !['short', 'long'].includes(side) ||
+    !nums.every(Number.isFinite)
+  ) {
+    console.warn('[alerts] liq alert rejected');
+    return;
+  }
+  const [count, from, to, usd, price] = nums;
+  const n = Math.max(1, Math.min(100, Math.round(count)));
+  const arrow = side === 'short' ? '▲' : '▼';
+  const pools = side === 'short' ? t('空單清算區') : t('多單清算區');
+  const amount = `$${compact(usd)}`;
+  const lines = [];
+  if (kind === 'far' && Number(payload.atr) > 0) lines.push(t('比上一則又走了超過 1 小時 ATR（{atr}）', { atr: priceText(payload.atr) }));
+  if (kind === 'summary') lines.push(t('{arrow} 這一波共破 {n} 個{pools} {from} → {to}，合計 ≈{usd}', { arrow, n, pools, from: priceText(from), to: priceText(to), usd: amount }));
+  else if (n === 1) lines.push(t('{arrow} 突破{pools} {at}，≈{usd}', { arrow, pools, at: priceText(from), usd: amount }));
+  else lines.push(t('{arrow} 連破 {n} 個{pools} {from} → {to}，合計 ≈{usd}', { arrow, n, pools, from: priceText(from), to: priceText(to), usd: amount }));
+  if (payload.top === true) lines.push(t('包括這一側最大的一塊'));
+  lines.push(t('現價 {price}（估計值，僅供參考）', { price: priceText(price) }));
+  console.log(`[alerts] liq ${market}:${symbol} ${kind} ${side} x${n} ${from}->${to} at ${price}`);
+  deliverManual(
+    { symbol, market, kind: 'liq' },
+    {},
+    t('{name} · 突破估計清算區', { name: displayName({ symbol, market }) }),
+    lines.join('\n'),
+    { broadcast: false }
+  );
+}
+
 function setState(state) {
   states.set(`${state.market}:${state.symbol}`, state);
   windows.broadcast('alerts:state', state);
@@ -193,6 +241,7 @@ module.exports = {
   firePrice,
   fireVolume,
   fireFill,
+  fireLiq,
   setState,
   prune,
   getStates: () => [...states.values()],

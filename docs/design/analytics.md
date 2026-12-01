@@ -160,6 +160,28 @@ So the Coinglass-like model now uses `LEVERAGE_CG`: 100x 13.9%, 75x 2.3%, 50x 15
 
 Bybit pages its 5m klines 1,000 at a time, newest first within the range asked, and its open interest 200 at a time behind a cursor. OKX pages both 100 at a time, newest first; its open-interest history stops at about five days and sends no CORS header, so the main process fetches that one endpoint for the hub (`hub:okx-oi`, a fixed URL with a validated instrument). A week from the three venues takes about 8 seconds the first time, then only what is new every five minutes.
 
+**Alerts on breaking through** (`renderer/liq-alerts.js`, `LiqAlertTracker`). At each rebuild the card hands the tracker the pools `levels()` names, and it hands over every live price as it comes.
+
+1. **Remembered when named.** Price reaching a pool wipes it from the map, so the tracker keeps its own copy.
+2. **Broken** when the live price reaches it from the side it was named on. A pool named on the wrong side of the price was passed while nothing watched, and is dropped.
+3. **Grouped into episodes.** Breaks on one side make an episode. The first is sent at once and the rest are held. When 10 minutes pass without another break, or 30 minutes after the start, one summary goes.
+4. **Sent at once** if price has gone another hourly ATR (14 bars) past the last notification, or the break is the side's largest pool.
+5. **Noise filters.** Pools closer than half an ATR merge. An episode that opens on the side last notified, within 30 minutes and not an ATR further, opens quietly.
+6. **Capped** at four an hour.
+
+Main checks the payload (`liqAlerts:fire`) and delivers it like a price alert.
+
+The defaults come from a replay of 2026-11-24 to 12-01. The map was rebuilt every five minutes from Binance's 7 days, with nothing taken off and `LEVERAGE_CG`. Prices came from 1m bars, fed in candle order: open, then low and high in the order the candle moved, then close.
+
+| Setting | BTC / day | ETH / day | ZEC / day |
+| --- | --- | --- | --- |
+| Pools ≥ 30% of the side's largest, 3-minute quiet, 15-minute episode | 4.1 | 4.6 | 16.9 |
+| The same, 10-minute quiet, 30-minute episode | 4.1 | 4.4 | 17.0 |
+| Plus merging within half an ATR and the 30-minute quiet re-arm | 3.3 | 3.7 | 10.9 |
+| Plus pools ≥ 50% (the default) | **1.7** | **2.1** | **6.6** |
+
+A longer quiet alone changed nothing. ZEC's notifications were not one trend cut into pieces by the map's rebuilds. They were chop through pools 0.3% apart, on a coin whose hourly ATR is near 3%. The ATR merge and the re-arm address that.
+
 ## Checklist
 
 `renderer/checklist.js` reads ten conditions from five-minute data and calls each bullish, neutral, bearish or n/a; `checklist-view.js` draws them, and `CardView.loadChecklist` gathers the inputs every minute. Every threshold is in `RULES`, and each row's tooltip is written from it.

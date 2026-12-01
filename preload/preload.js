@@ -170,6 +170,8 @@ const api = {
   onAlertState: (cb) => on('alerts:state', cb),
   onAlertFired: (cb) => on('alerts:fired', cb),
   ackAlert: () => ipcRenderer.send('alerts:ack'),
+  /** A card's estimated liquidation pools were broken (liq-alerts.js), to notify. */
+  liqAlert: (payload) => ipcRenderer.send('liqAlerts:fire', payload),
 };
 
 /**

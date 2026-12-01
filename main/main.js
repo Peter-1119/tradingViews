@@ -157,6 +157,7 @@ function sendWatch() {
 }
 
 ipcMain.on('hub:alert', (_event, alert) => alerts.fire(alert));
+ipcMain.on('liqAlerts:fire', (_event, payload) => alerts.fireLiq(payload));
 ipcMain.on('hub:alert-state', (_event, state) => alerts.setState(state));
 ipcMain.handle('alerts:states', () => alerts.getStates());
 ipcMain.on('alerts:ack', (event) => windows.stopFlash(windows.windowFromEvent(event)));

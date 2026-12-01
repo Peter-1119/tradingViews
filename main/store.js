@@ -293,6 +293,8 @@ function sanitizeCard(raw, index = 0) {
     // How many estimated pools are named: every one worth marking ('many', up
     // to eight a side) or the nearest big one a side ('few').
     liqDetail: pick(card.liqDetail, ['many', 'few'], 'many'),
+    // Notify when price breaks through the estimated pools, grouped per move.
+    liqAlert: card.liqAlert === true,
     flowTop: pick(card.flowTop, ['0.5', '0.2', '0.1', '0.05', '0.02', '0.01'], '0.1'),
     flowSens: pick(card.flowSens, ['2', '3', '5'], '3'),
     // Order-book walls: off, this market's book, or both markets' books;

@@ -384,6 +384,9 @@ export const TOOLS = [
       { heading: t('估計清算區標示') },
       { value: 'detail:many', group: 'detail', label: t('主要價位都標（每邊最多 8 個）') },
       { value: 'detail:few', group: 'detail', label: t('只標每邊最近的一大塊') },
+      { heading: t('突破估計清算區時通知') },
+      { value: 'alert:on', group: 'alert', label: t('開啟（同一波合併成一則）') },
+      { value: 'alert:off', group: 'alert', label: t('關閉') },
     ],
   },
   {
