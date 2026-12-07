@@ -1709,7 +1709,8 @@ export class CardView {
       const soft = (p) => Promise.resolve(p).catch(() => null);
       const crowdStale = !cache.crowd || now - cache.crowdAt > CHECK_CROWD_MS;
       const slotStale = !cache.baseline || now - cache.baselineAt > CHECK_SLOT_MS;
-      const cbProduct = this.checkProduct(spotSymbol || perpSymbol);
+      const cbProduct = await this.checkProduct(spotSymbol || perpSymbol);
+      if (seq !== this.checkSeq || this.destroyed) return;
       const [bars, oiRows, spot, spot1m, h1, h4, crowd, ls5, funding, cb, usdt, slotBars] = await Promise.all([
         soft(perp.getRange(perpSymbol, '5m', now - 24 * 3600 * 1000, now)),
         soft(perp.getOpenInterestHist(perpSymbol, '5m', now - 24 * 3600 * 1000 - 300_000, now)),
@@ -1729,7 +1730,7 @@ export class CardView {
         cache.crowd = crowd;
         cache.crowdAt = now;
       }
-      if (cbProduct && cb === null) cache.cb = null; // none on Coinbase: stop asking
+      if (cbProduct && cb === null) cache.cb = null; // Coinbase refused it: stop asking
       // Without it the burst reads fall back to the last 24 hours' median.
       if (slotStale && slotBars && slotBars.length) {
         cache.baseline = slotBaseline(closed(slotBars, 300));
@@ -1796,12 +1797,22 @@ export class CardView {
     }
   }
 
-  /** Coinbase's dollar pair for a Binance symbol, or null (also once known to be missing). */
-  checkProduct(symbol) {
-    if (this.checkCache.cb === null) return null;
-    const m = /^(1(?:0{3})+)?([A-Z0-9]+?)(USDT|USDC|FDUSD)$/.exec(String(symbol || '').toUpperCase());
-    if (!m) return null;
-    return { product: `${m[2]}-USD`, factor: m[1] ? Number(m[1]) : 1, quote: m[3] };
+  /**
+   * Coinbase's dollar pair for a Binance symbol, or null: asked of the hub,
+   * which checks Coinbase's product list, so a pair Coinbase does not list
+   * (SNDKBUSDT -> SNDKB-USD) is never requested. Kept per card symbol.
+   */
+  async checkProduct(symbol) {
+    const cache = this.checkCache;
+    if (cache.cb !== undefined) return cache.cb;
+    let r = null;
+    try {
+      r = (await this.feed.coinbaseProduct(symbol)) || null;
+    } catch {
+      return null; // the product list failed: ask again next time
+    }
+    if (this.checkCache === cache) cache.cb = r;
+    return r;
   }
 
   /* ------------------------------------------------------------- coinbase */

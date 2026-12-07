@@ -143,6 +143,11 @@ export class RemoteProvider extends DataProvider {
     return this.call('setCoinbase', [subId, enabled, step, fromSec]);
   }
 
+  /** Coinbase's dollar pair for a Binance symbol ({product, factor, quote}), or null when Coinbase lists none. */
+  coinbaseProduct(symbol) {
+    return this.call('coinbaseProduct', [symbol]);
+  }
+
   /** Coinbase candles ({time, close}, oldest first) for `product`, `granularity` seconds each. */
   coinbaseCandles(product, granularity, fromSec, toSec) {
     return this.call('coinbaseCandles', [product, granularity, fromSec, toSec]);
