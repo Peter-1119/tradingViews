@@ -566,6 +566,7 @@ ipcMain.handle('datafeed:call', async (_event, { market, method, args } = {}) =>
     'setFlow',
     'setWalls',
     'setLiquidations',
+    'setGauge',
     'setCoinbase',
     'coinbaseCandles',
     'venueHistory',

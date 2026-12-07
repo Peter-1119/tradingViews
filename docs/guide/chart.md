@@ -68,9 +68,9 @@ Below a short divider, four group buttons (a small mark in the corner) hold the 
 | Levels and structure | volume profile, higher-timeframe overlay, opens, highs / lows |
 | Indicators | Bollinger Bands, RSI, MACD |
 | Volume and order flow | volume, CVD, footprint, big orders and the position read, order walls, Coinbase premium |
-| Positioning and derivatives | open interest, long / short ratio, liquidations, checklist |
+| Positioning and derivatives | open interest, long / short ratio, liquidations, depth and liquidations, checklist |
 
-A layer without options (MACD, OI, the checklist) switches on or off where it is, and the panel stays open for the next. A layer with options (marked ›) opens its menu in the panel's place, with ‹ at the top to go back to the group. Open interest and the long / short ratio are perpetual-only and hidden on spot cards.
+A layer without options (MACD, OI, depth and liquidations, the checklist) switches on or off where it is, and the panel stays open for the next. A layer with options (marked ›) opens its menu in the panel's place, with ‹ at the top to go back to the group. Open interest and the long / short ratio are perpetual-only and hidden on spot cards.
 
 - The toolbar follows the same rule as the title bar: it shows while the mouse is over the card and fades when it leaves. There is no separate "near the left edge" rule, because a card this small should not have two ways to summon its controls, and the outermost 20px of a translucent card is the hardest place to aim.
 - It overlays the chart and takes no width when idle. Once you pick a tool, its icon stays visible after the rest fades, so you can tell you are still in drawing mode.

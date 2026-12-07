@@ -26,6 +26,8 @@ import { buildLiquidationMap, buildCombinedMap, LEVERAGE_CG } from './liquidatio
 import { LiqAlertTracker, atr as averageTrueRange } from './liq-alerts.js';
 import { evaluate as evaluateChecklist, slotBaseline } from './checklist.js';
 import { ChecklistPanel } from './checklist-view.js';
+import { readDepth, readLiquidations, DepthHistory } from './gauge.js';
+import { GaugePanel } from './gauge-view.js';
 import { granularityFor, usdtGranularity, flowStepFor, premiumPerBar, cvdPerBar } from './coinbase.js';
 import { periodStart, periodLevels, updateCurrentExtremes, barsIntervalFor } from './sessions.js';
 import {
@@ -128,6 +130,12 @@ const LIQ_MAX_SEC = 45 * 24 * 3600;
 const LIQ_MAP_HISTORY_MS = 30 * 24 * 3600 * 1000;
 /** The all-venues model's window: Coinglass's 7-day heatmap. */
 const LIQ_MAP_CG_MS = 7 * 24 * 3600 * 1000;
+/** The gauge ranks liquidations among this much recorded history. */
+const GAUGE_LIQ_SEC = 7 * 24 * 3600;
+/** The gauge's usual-flow baselines are fetched again this often. */
+const GAUGE_RELOAD_MS = 30 * 60 * 1000;
+/** Liquidations are read again at most this often (fuel fades with time, not only with events). */
+const GAUGE_LIQ_READ_MS = 5000;
 /** The checklist reads five-minute bars, refreshed this often. */
 const CHECK_REFRESH_MS = 60 * 1000;
 /** The crowd's 30 days (hourly) change slowly: fetched again this often. */
@@ -424,6 +432,16 @@ export class CardView {
     this.checkCache = { key: '', crowd: null, crowdAt: 0, cb: undefined };
     this.chartEl.append(this.checklist.root);
 
+    // The depth and liquidation gauge, in the same corner (gauge.js).
+    this.gaugePanel = new GaugePanel();
+    this.gaugeSeq = 0;
+    this.gaugeTimer = null;
+    /** {book, liq, events, depth, liqRead, liqAt}, while on. */
+    this.gauge = null;
+    /** The 1% depth a side over the last hour, kept across baseline reloads. */
+    this.gaugeHist = { key: '', hist: new DepthHistory() };
+    this.chartEl.append(this.gaugePanel.root);
+
     // Where price sits in its 4H / 24H / 72H volume distribution. Watchlist
     // symbols only: those are the ones the hub monitors. Always visible, unlike
     // the rest of the chrome -- it is the thing to glance at before an entry.
@@ -697,6 +715,10 @@ export class CardView {
     }
     if (id === 'check') {
       this.onPatch({ showChecklist: !this.card.showChecklist });
+      return;
+    }
+    if (id === 'gauge') {
+      this.onPatch({ showGauge: !this.card.showGauge });
       return;
     }
     // The Fib tool's right-click menu: a ratio switched on or off, or back to
@@ -1571,6 +1593,81 @@ export class CardView {
     }
   }
 
+  /* ---------------------------------------------------------------- gauge */
+
+  /**
+   * The depth and liquidation gauge (gauge.js): the hub watches the book and
+   * the liquidations and sends the usual flow; this keeps the events and
+   * reads them on the coin-free scale. The baselines are fetched again every
+   * GAUGE_RELOAD_MS.
+   */
+  async loadGauge() {
+    const seq = ++this.gaugeSeq;
+    clearTimeout(this.gaugeTimer);
+    this.gaugeTimer = null;
+    const on = this.card.showGauge === true;
+    this.gaugePanel.show(on);
+    this.gaugePanel.setBelowChecklist(this.card.showChecklist === true);
+    if (!on) {
+      this.gauge = null;
+      this.feed.setGauge(this.card.id, false).catch(() => {});
+      return;
+    }
+    if (!this.gauge) this.gaugePanel.message(t('深度與強平載入中…'));
+    try {
+      const from = Math.floor(Date.now() / 1000) - GAUGE_LIQ_SEC;
+      const { book, liq } = await this.feed.setGauge(this.card.id, true, from);
+      if (seq !== this.gaugeSeq || this.destroyed) return;
+      const key = book ? `${book.market}:${book.symbol}` : '';
+      if (this.gaugeHist.key !== key) this.gaugeHist = { key, hist: new DepthHistory() };
+      this.gauge = {
+        book,
+        liq,
+        events: liq && Array.isArray(liq.events) ? liq.events.slice() : [],
+        depth: null,
+        liqRead: null,
+        liqAt: 0,
+      };
+      if (!book && !liq) this.gaugePanel.message(t('沒有對應的市場'));
+      else this.renderGauge(true);
+    } catch (err) {
+      console.error('[card] gauge failed', err);
+      if (seq === this.gaugeSeq) this.gaugePanel.message(t('深度與強平載入失敗'));
+    }
+    if (seq === this.gaugeSeq && !this.destroyed && this.card.showGauge === true) {
+      this.gaugeTimer = setTimeout(() => this.loadGauge(), GAUGE_RELOAD_MS);
+    }
+  }
+
+  applyGauge(update) {
+    const g = this.gauge;
+    if (this.destroyed || !g || !update) return;
+    if (update.kind === 'depth') {
+      g.depth = update.depth || null;
+      if (g.depth) this.gaugeHist.hist.add(Date.now(), g.depth);
+      this.renderGauge(false);
+    } else if (update.kind === 'liq' && Array.isArray(update.events) && update.events.length) {
+      for (const e of update.events) g.events.push(e);
+      const cutoff = Date.now() - GAUGE_LIQ_SEC * 1000;
+      if (g.events.length && g.events[0].t < cutoff) g.events = g.events.filter((e) => e.t >= cutoff);
+      this.renderGauge(true);
+    }
+  }
+
+  /** Read and draw; liquidations only when `liqChanged` or GAUGE_LIQ_READ_MS has passed. */
+  renderGauge(liqChanged) {
+    const g = this.gauge;
+    if (!g) return;
+    const now = Date.now();
+    if (g.liq && (liqChanged || !g.liqRead || now - g.liqAt >= GAUGE_LIQ_READ_MS)) {
+      const volume5m = g.liq.flow ? g.liq.flow.volume5m : NaN;
+      g.liqRead = readLiquidations(g.events, now, volume5m);
+      g.liqAt = now;
+    }
+    const depth = g.book && g.book.flow ? readDepth(g.depth, g.book.flow, this.gaugeHist.hist.own()) : null;
+    this.gaugePanel.render({ book: g.book, depth, liq: g.liq ? g.liqRead : null });
+  }
+
   /* ------------------------------------------------------------ checklist */
 
   /**
@@ -1923,6 +2020,7 @@ export class CardView {
     this.toolbar.setMenuValue('boll', `len:${this.card.bollPeriod || '20'}`, 'len');
     this.toolbar.setMenuValue('boll', `mult:${this.card.bollMult || '2'}`, 'mult');
     this.toolbar.setToggled('check', this.card.showChecklist === true);
+    this.toolbar.setToggled('gauge', this.card.showGauge === true);
     this.toolbar.setMenuChecks('fib', 'lv', Array.isArray(this.card.fibLevels) ? this.card.fibLevels : FIB_DEFAULT);
     this.toolbar.setMenuValue('cvd', this.card.showCvd ? 'on' : 'off');
     this.toolbar.setMenuValue('cvd', `anchor:${this.card.cvdAnchor || 'none'}`, 'anchor');
@@ -3533,6 +3631,7 @@ export class CardView {
     clearTimeout(this.liqMapTimer);
     this.stopLiqAlerts();
     clearTimeout(this.checkTimer);
+    clearTimeout(this.gaugeTimer);
     clearTimeout(this.cbTimer);
     if (this.offStatus) this.offStatus.forEach((off) => off());
     clearInterval(this.fundingTimer);
@@ -3671,6 +3770,7 @@ export class CardView {
       this.loadLiquidations();
       this.loadLiqMap();
       this.loadChecklist();
+      this.loadGauge();
       this.loadCoinbase();
 
       feed
@@ -3731,6 +3831,7 @@ export class CardView {
       onSweep: (payload) => this.applySweep(payload),
       onWalls: (msg) => this.applyWalls(msg),
       onLiq: (events) => this.applyLiquidations(events),
+      onGauge: (update) => this.applyGauge(update),
       onCoinbase: (update) => this.applyCoinbase(update),
     });
   }
@@ -4107,6 +4208,8 @@ export class CardView {
       if (next.walls !== prev.walls && !symbolChanged && !marketChanged) this.loadWalls();
       if (next.wallsSens !== prev.wallsSens) this.chart.setWallsSens(next.wallsSens);
       if (next.showChecklist !== prev.showChecklist && !symbolChanged && !marketChanged) this.loadChecklist();
+      if (next.showChecklist !== prev.showChecklist) this.gaugePanel.setBelowChecklist(next.showChecklist === true);
+      if (next.showGauge !== prev.showGauge && !symbolChanged && !marketChanged) this.loadGauge();
       if (next.liqModel !== prev.liqModel && this.liqMapOn() && next.liq === prev.liq && !symbolChanged && !marketChanged) {
         this.liqMapData = null;
         this.loadLiqMap();

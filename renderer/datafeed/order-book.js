@@ -244,6 +244,39 @@ function setLevel(side, price, qty) {
   else side.delete(price);
 }
 
+/** How far out the depth readout sums: 1% and 2% of the mid. */
+export const DEPTH_SHARES = [0.01, 0.02];
+
+/**
+ * The money resting within each of DEPTH_SHARES of the mid, a side each, and
+ * how far out the local book reaches (`reach`): a perpetual's snapshot covers
+ * a few tenths of a percent, so its 1% figure is short until the levels
+ * beyond have joined. The card says so rather than show the short figure as
+ * the whole.
+ * @returns {{mid, bid: number[], ask: number[], reach: {bid, ask}}|null}
+ */
+export function depthAround(book) {
+  const bestBid = book.bestBid();
+  const bestAsk = book.bestAsk();
+  if (!Number.isFinite(bestBid) || !Number.isFinite(bestAsk) || bestBid >= bestAsk) return null;
+  const mid = (bestBid + bestAsk) / 2;
+  const bid = DEPTH_SHARES.map(() => 0);
+  const ask = DEPTH_SHARES.map(() => 0);
+  let lowBid = bestBid;
+  let highAsk = bestAsk;
+  for (const [p, q] of book.bids) {
+    if (p < lowBid) lowBid = p;
+    const d = 1 - p / mid;
+    for (let i = 0; i < DEPTH_SHARES.length; i++) if (d <= DEPTH_SHARES[i]) bid[i] += p * q;
+  }
+  for (const [p, q] of book.asks) {
+    if (p > highAsk) highAsk = p;
+    const d = p / mid - 1;
+    for (let i = 0; i < DEPTH_SHARES.length; i++) if (d <= DEPTH_SHARES[i]) ask[i] += p * q;
+  }
+  return { mid, bid, ask, reach: { bid: 1 - lowBid / mid, ask: highAsk / mid - 1 } };
+}
+
 /**
  * One side of the book within RANGE, in buckets: Map(bucket floor -> {qty, usd}).
  * A bucket is [p, p + step).
@@ -668,6 +701,8 @@ export class BookFeed {
         if (Number.isFinite(bid) && Number.isFinite(ask)) book.prune((bid + ask) / 2, KEEP);
       }
       const msg = this.payload(symbol, entry, { ...tracker.snapshot(Infinity), ended });
+      // The depth readout rides along; a walls listener ignores it.
+      msg.depth = book.synced ? depthAround(book) : null;
       for (const listener of entry.listeners.values()) {
         try {
           listener(msg);

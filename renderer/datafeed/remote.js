@@ -38,6 +38,7 @@ export class RemoteProvider extends DataProvider {
     this.bridge.onSweep(route('onSweep', 'sweep'));
     this.bridge.onWalls(route('onWalls', 'walls'));
     this.bridge.onLiq(route('onLiq', 'events'));
+    this.bridge.onGauge(route('onGauge', 'update'));
     this.bridge.onCoinbase(route('onCoinbase', 'update'));
 
     this.bridge.onStatus(({ market, status }) => {
@@ -121,6 +122,15 @@ export class RemoteProvider extends DataProvider {
    */
   setLiquidations(subId, enabled, fromSec = 0) {
     return this.call('setLiquidations', [subId, enabled, fromSec]);
+  }
+
+  /**
+   * The depth and liquidation gauge for a subscription, on or off: resolves
+   * with {book, liq} (hub.js setGauge); the subscription's onGauge then hears
+   * each second's depth and new liquidations.
+   */
+  setGauge(subId, enabled, fromSec = 0) {
+    return this.call('setGauge', [subId, enabled, fromSec]);
   }
 
   /**

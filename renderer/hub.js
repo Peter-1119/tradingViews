@@ -20,6 +20,7 @@ import { PriceAlertMonitor } from './price-alert-monitor.js';
 import { LiquidationFeed } from './datafeed/liquidation-feed.js';
 import { CoinbaseFeed } from './datafeed/coinbase-feed.js';
 import { venueHistory } from './datafeed/venue-history.js';
+import { flowBaseline } from './gauge.js';
 
 const hub = window.stockcardHub;
 
@@ -177,6 +178,58 @@ function releaseWalls(subId) {
   for (const provider of providers.values()) provider.unwatchBook(subId);
 }
 
+/* --------------------------------------------------------------- gauge */
+
+/** A day of five-minute bars, the forming one left out: the usual flow. */
+async function usualFlow(market, symbol) {
+  const bars = await feed(market).getHistory(symbol, '5m', 289);
+  return flowBaseline(bars.filter((b) => b.closed !== false));
+}
+
+/**
+ * A card's depth and liquidation gauge (gauge.js) on or off. The depth is
+ * read from spot's book when the coin trades there -- what a perpetual is
+ * priced from, and a deeper snapshot -- else the perpetual's; the
+ * liquidations are the perpetual's, from `fromSec`. Resolves with
+ * {book: {market, symbol, flow}|null, liq: {symbol, events, since, flow}|null};
+ * the card then hears `datafeed:gauge` updates, {kind: 'depth', depth} each
+ * second and {kind: 'liq', events} as they come.
+ */
+async function setGauge(subId, enabled, fromSec) {
+  releaseGauge(subId);
+  const entry = owners.get(subId);
+  if (!enabled || !entry) return { book: null, liq: null };
+  const sub = feed(entry.market).subs.get(subId);
+  if (!sub) return { book: null, liq: null };
+  const { ownerId, market: cardMarket } = entry;
+  const key = `gauge:${subId}`;
+  const emit = (update) => hub.emit(ownerId, 'datafeed:gauge', { subId, market: cardMarket, update });
+  const other = (market) =>
+    market === cardMarket ? sub.symbol : counterpart(sub.symbol, cardMarket, market).catch(() => null);
+  const [spot, perp] = await Promise.all([other('spot'), other('perp')]);
+
+  let book = null;
+  const bookMarket = spot ? 'spot' : 'perp';
+  const bookSymbol = spot || perp;
+  if (bookSymbol) {
+    feed(bookMarket).books.watch(key, bookSymbol, (msg) => emit({ kind: 'depth', depth: msg.depth || null }));
+    const flow = await usualFlow(bookMarket, bookSymbol).catch(() => null);
+    book = { market: bookMarket, symbol: bookSymbol, flow };
+  }
+  let liq = null;
+  if (perp) {
+    const kept = await liqs.watch(key, perp, (events) => emit({ kind: 'liq', events }), fromSec);
+    const flow = bookMarket === 'perp' && book ? book.flow : await usualFlow('perp', perp).catch(() => null);
+    liq = { ...kept, flow };
+  }
+  return { book, liq };
+}
+
+function releaseGauge(subId) {
+  for (const provider of providers.values()) provider.unwatchBook(`gauge:${subId}`);
+  liqs.unwant(`gauge:${subId}`);
+}
+
 /* ---------------------------------------------------- request/response */
 
 hub.onRequest(async ({ reqId, market, method, args = [] }) => {
@@ -188,6 +241,8 @@ hub.onRequest(async ({ reqId, market, method, args = [] }) => {
       data = await setWalls(...args);
     } else if (method === 'setLiquidations') {
       data = await setLiquidations(...args);
+    } else if (method === 'setGauge') {
+      data = await setGauge(...args);
     } else if (method === 'setCoinbase') {
       data = await setCoinbase(...args);
     } else if (method === 'coinbaseCandles') {
@@ -230,6 +285,7 @@ hub.onSubscribe(({ subId, market, symbol, interval, ownerId }) => {
   });
   // A symbol change: the card asks for the new book's walls once its bars are in.
   if (previous && previous.symbol !== symbol) releaseWalls(subId);
+  if (previous && (previous.symbol !== String(symbol).toUpperCase() || previous.market !== market)) releaseGauge(subId);
   // Liquidations too; and every perpetual on screen is recorded.
   if (previous && (previous.symbol !== String(symbol).toUpperCase() || previous.market !== market)) liqs.unwant(`layer:${subId}`);
   if (market === 'perp') liqs.want(`rec:${subId}`, symbol);
@@ -252,6 +308,7 @@ hub.onUnsubscribe(({ subId, market }) => {
   releaseWalls(subId);
   releaseLiquidations(subId);
   releaseCoinbase(subId);
+  releaseGauge(subId);
   owners.delete(subId);
 });
 
@@ -265,6 +322,7 @@ hub.onReleaseOwner(({ ownerId, cardId }) => {
       releaseWalls(subId);
       releaseLiquidations(subId);
       releaseCoinbase(subId);
+      releaseGauge(subId);
       owners.delete(subId);
     }
   }

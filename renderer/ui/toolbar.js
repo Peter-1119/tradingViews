@@ -85,6 +85,9 @@ const ICONS = {
   // Bars either side of a zero line: a premium, above or below.
   cb: '<path d="M1.5 7h11" stroke-width="0.8" stroke-dasharray="1.5 1.5"/>'
     + '<path d="M3 6.4V4.2M5.6 6.4V2.4M8.4 7.6v2.4M11 6.4V5" stroke-width="1.7"/>',
+  // A gauge's arc and needle: how thin the book is, how hot the liquidations run.
+  gauge: '<path d="M2 10.5a5 5 0 0 1 10 0" stroke-width="1.3"/><path d="M7 10.5l2.6-3.4" stroke-width="1.5"/>'
+    + '<circle cx="7" cy="10.5" r="1" fill="currentColor"/>',
   // A list with ticks: the condition checklist.
   check: '<path d="M1.8 3.5l1.2 1.2 2-2.2"/><path d="M7 3.5h5.5"/><path d="M1.8 7.5l1.2 1.2 2-2.2"/><path d="M7 7.5h5.5"/>'
     + '<path d="M2.2 11.5h2.4"/><path d="M7 11.5h5.5"/>',
@@ -134,8 +137,8 @@ export const CATEGORIES = [
   {
     id: 'positions',
     label: t('籌碼與衍生品'),
-    hint: t('籌碼與衍生品：未平倉量、多空比、清算、條件檢查'),
-    tools: ['oi', 'ls', 'liq', 'check'],
+    hint: t('籌碼與衍生品：未平倉量、多空比、清算、深度與強平、條件檢查'),
+    tools: ['oi', 'ls', 'liq', 'gauge', 'check'],
   },
 ];
 
@@ -404,6 +407,13 @@ export const TOOLS = [
       { value: 'sens:10', group: 'sens', label: t('10 倍') },
       { value: 'sens:20', group: 'sens', label: t('20 倍') },
     ],
+  },
+  {
+    id: 'gauge',
+    cat: 'positions',
+    label: t('深度與強平'),
+    hint: t('深度與強平：1% 內的掛單換算成「要平常幾分鐘的主動買賣量才吃得完」，強平跟這個幣自己的紀錄比大小，並看一波強平是還在燒還是退了。每個幣都用同一把尺'),
+    toggle: true,
   },
   {
     id: 'check',

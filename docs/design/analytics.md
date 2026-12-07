@@ -182,6 +182,29 @@ The defaults come from a replay of 2026-11-24 to 12-01. The map was rebuilt ever
 
 A longer quiet alone changed nothing. ZEC's notifications were not one trend cut into pieces by the map's rebuilds. They were chop through pools 0.3% apart, on a coin whose hourly ATR is near 3%. The ATR merge and the re-arm address that.
 
+## Depth and liquidations
+
+`renderer/gauge.js` reads, `renderer/gauge-view.js` draws. The hub's `setGauge` watches one book and the liquidations under the key `gauge:{subId}`, so it neither disturbs nor is disturbed by the walls and liquidation layers of the same card.
+
+**Why a coin-free scale.** On 2026-12-06 the money within 1% of the mid, from Binance's REST books, and the median five-minute taker buying of the last day:
+
+| Book | Within 1% (bid / ask) | Taker buying a minute | Asks in minutes |
+| --- | --- | --- | --- |
+| BTC spot | $5.8M / $10.7M | $2.0M | 5.3 |
+| ETH spot | $4.6M / $5.3M | $0.78M | 6.8 |
+| SOL spot | $1.3M / $1.5M | $0.22M | 6.7 |
+| ZEC perpetual | $3.8M / $2.9M | $1.2M | 2.4 |
+| SUI spot | $0.45M / $0.34M | $0.018M | 18.9 |
+| ORDI spot | $0.03M / $0.02M | $0.0004M | 56 |
+
+Three thousand times apart in dollars, within one order of magnitude in minutes, and the hot coin of the week (ZEC) the thinnest. The bands (2.5 / 5 / 20) are set from this: majors on an ordinary day fall in *normal*, and only *thin* warns, because BTC, ETH and SOL sit at 5 to 7 minutes and a warning at 6 would be on most of the time. A book under $100K within 1% is flagged small whatever its minutes: ORDI's $24K reads as 58 minutes against a market that trades $400 a minute, but one trader can still lift it.
+
+**Depth.** The book feed adds `depth` to each second's message (`depthAround`): the bids and asks within 1% and 2% of the mid, and how far the local book reaches each side. A perpetual's snapshot is 1,000 levels, under ±0.2% on BTC, so a 1% figure from a book that does not reach 1% is marked partial. Spot is read when the coin trades there: the perpetual is priced from its index, and spot's 5,000-level snapshot reaches 1% at once. The card keeps a second-by-second hour of each side for its own median.
+
+**Liquidations.** The card asks for seven days of recorded events. Each side's five-minute sums with any liquidations, in fixed buckets older than the last 15 minutes, pooled, are the coin's history; the rolling last five minutes are ranked among them (80th, 95th, 99th percentile). Under 30 buckets (a coin just opened, or the app new) the sum is taken as a share of the perpetual's median five-minute volume (1%, 3%, 8%), a rough scale since it compares three venues' liquidations with one venue's volume.
+
+**Fuel.** The last 15 minutes in one-minute buckets. When the largest five consecutive minutes rank *large*, the wave's peak minute is compared with the last: *liquidating* while the last minute holds half the peak, *faded* once the peak is three minutes old and the last two minutes hold a quarter of it or less, *slowing* between. The verdict is the side whose peak is larger. It is read again on each liquidation batch and at least every five seconds, since a wave fades with time as well as with events.
+
 ## Checklist
 
 `renderer/checklist.js` reads ten conditions from five-minute data and calls each bullish, neutral, bearish or n/a; `checklist-view.js` draws them, and `CardView.loadChecklist` gathers the inputs every minute. Every threshold is in `RULES`, and each row's tooltip is written from it.

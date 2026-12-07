@@ -2,7 +2,7 @@
 
 # Order flow
 
-Who is trading, and how hard: volume split into taker buys and sells, CVD, the Coinbase premium, open interest, the long / short ratios, big taker orders, the position read, order-book walls, liquidations, a checklist of them and the footprint. Everything here comes from public data, free and with no API key: Binance's, Coinbase's for the premium, and for liquidations Bybit's and OKX's too.
+Who is trading, and how hard: volume split into taker buys and sells, CVD, the Coinbase premium, open interest, the long / short ratios, big taker orders, the position read, order-book walls, liquidations, depth and liquidations on one scale, a checklist of them and the footprint. Everything here comes from public data, free and with no API key: Binance's, Coinbase's for the premium, and for liquidations Bybit's and OKX's too.
 
 | Tool | Spot | Perp | Toolbar icon |
 | --- | :---: | :---: | --- |
@@ -15,6 +15,7 @@ Who is trading, and how hard: volume split into taker buys and sells, CVD, the C
 | [Position read](#position-read) | | ✓ | Two bubbles |
 | [Order walls](#order-walls) | ✓ | ✓ | Two bars |
 | [Liquidations](#liquidations) | ✓ | ✓ | Two triangles |
+| [Depth and liquidations](#depth-and-liquidations) | ✓ | ✓ | An arc with a needle |
 | [Checklist](#checklist) | ✓ | ✓ | A list with ticks |
 | [Footprint](#footprint) | ✓ | ✓ | A line with bars on both sides |
 
@@ -144,6 +145,35 @@ It is an estimate from open interest, the taker split and assumed leverage, not 
 **Two models.** *Conservative* counts only what the history says is still open, so its amounts are smaller. *Coinglass-like* counts every opening of the last 7 days as fuel until price has been there, and comes out close to Coinglass's "Model 2, 7d" heatmap; many traders watch that map, so how price reacts at its levels is better judged with this one. It takes a few seconds longer the first time, to fetch Bybit's and OKX's history. OKX's public history goes back about five days, and TradFi perpetuals, which the other two venues do not list, use Binance alone.
 
 **Reading the two together.** A pool says how far a move can run once it starts, not which way it starts. A move that reaches a pool and comes back (a burst of triangles, OI falling, price closing back inside) has used the fuel up: that is where reversals come from. A move through a pool with OI not falling has more fuel, as far as the next one.
+
+## Depth and liquidations
+
+The **gauge** icon (an arc with a needle). A line in the corner gives the order book and the liquidations a word each, for example *Depth thin above · Liq. shorts liquidating*; hover it for the figures, or click to keep them open. It answers two questions before an entry: can a little money push this price, and is a wave of forced orders still running?
+
+Both are put on a scale that means the same on every coin. In dollars they do not compare: the orders within 1% of the price ran from about $20K (ORDI spot) to over $60M (BTC perpetual) on the same day.
+
+**Depth: minutes, not dollars.** The asks within 1% above the price, divided by the coin's usual taker buying a minute (the median five-minute bar of the last day): how many minutes of ordinary buying it would take to lift the price 1% if nobody added an order. The bids below likewise against taker selling. It reads spot's book when the coin trades there (a perpetual is priced from spot, and spot's snapshot reaches further), otherwise the perpetual's.
+
+| Minutes | Reads as | Typical |
+| --- | --- | --- |
+| under 2.5 | **thin**, warned | a hot coin mid-move |
+| 2.5 to 5 | lean | |
+| 5 to 20 | normal | BTC, ETH, SOL spot on an ordinary day: 5 to 7 |
+| over 20 | thick | most quieter coins: 10 to 25 |
+
+A real push trades many times the usual rate, so the minutes compare coins and sides; they do not forecast how long a move takes. Under $100K within 1% a side is called small whatever the minutes say, because one large trader can lift it. The rows also give bids over asks (only past 1.5 or under 0.67 is one side heavier; resting orders can be pulled at any time) and, after ten minutes, how far each side has moved from its own median of the last hour.
+
+**Liquidations: against the coin's own.** The last five minutes of each side (Binance, Bybit and OKX) are ranked among the coin's own five-minute sums that had any, over the week the app has recorded: *usual*, *raised* (top 20%), *large* (top 5%), *extreme* (top 1%). Until thirty such sums are recorded it falls back to the sum as a share of the perpetual's usual five-minute volume: 1% raised, 3% large, 8% extreme.
+
+**Is the wave still burning?** After a *large* run of one side, the last minute against the wave's largest minute:
+
+| Reads as | When | What it means |
+| --- | --- | --- |
+| Liquidating | the last minute has half the peak or more | forced orders are still pushing; shorting a squeeze now (or buying a flush) is stepping in front of them |
+| Slowing | less than half, not yet faded | |
+| Faded | the peak is 3 minutes old or more and the last two minutes hold a quarter of it or less | the forced orders may be used up: the moment some traders wait for before fading a squeeze. Still wait for a candle to close the other way |
+
+Shorts liquidated are forced buys (they push price up); longs liquidated are forced sells. Binance sends at most one liquidation per coin per second, so in a cascade the sums are low; Bybit and OKX send every one. It is not a signal: it says how easily price can be pushed and whether forced orders are still at work, not which way to trade. How it is built: [Analytics](../design/analytics.md#depth-and-liquidations).
 
 ## Checklist
 

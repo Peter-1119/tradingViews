@@ -276,6 +276,9 @@ function sanitizeCard(raw, index = 0) {
     fibLevels: pickFibLevels(card.fibLevels),
     // The condition checklist panel (checklist.js), five-minute reads.
     showChecklist: card.showChecklist === true,
+    // The depth and liquidation gauge (gauge.js): depth in minutes of usual
+    // flow, liquidations ranked against the coin's own.
+    showGauge: card.showGauge === true,
     // Cumulative volume delta pane; cvdAnchor: summed from the first bar
     // loaded ('none') or from 0 at each UTC day ('day').
     showCvd: card.showCvd === true,

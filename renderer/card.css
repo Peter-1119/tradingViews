@@ -1056,6 +1056,169 @@ button {
   text-align: right;
 }
 
+/*
+ * The depth and liquidation gauge (gauge-view.js): like the checklist, one
+ * line in the corner and the figures on hover or kept open with a click. It
+ * sits a line lower while the checklist is shown above it.
+ */
+.card__gauge {
+  position: absolute;
+  top: 22px;
+  right: 60px;
+  z-index: 5;
+  max-width: min(340px, calc(100% - 90px));
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(11, 15, 23, 0.6);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+.card__gauge.is-low {
+  top: 40px;
+}
+
+.card__gauge[hidden] {
+  display: none;
+}
+
+.card__gauge-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.card__gauge-title,
+.card__gauge-label {
+  color: var(--ink-dim);
+}
+
+.card__gauge-summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.card__gauge-chip[data-state='calm'],
+.card__gauge-chip[data-state='na'] {
+  color: var(--ink-dim);
+}
+
+.card__gauge-chip[data-state='warn'] {
+  color: #f5b25a;
+}
+
+.card__gauge-chip[data-state='hot'] {
+  color: #ff7a59;
+  font-weight: 600;
+}
+
+.card__gauge-chip[data-state='cool'] {
+  color: #6cb6ff;
+}
+
+.card__gauge-rows {
+  display: none;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 3px 0 2px;
+}
+
+.card__gauge:hover .card__gauge-rows,
+.card__gauge.is-open .card__gauge-rows {
+  display: block;
+}
+
+.card__gauge:hover,
+.card__gauge.is-open {
+  z-index: 7;
+  background: rgba(11, 15, 23, 0.92);
+}
+
+.card__gauge-group {
+  margin-top: 4px;
+  color: var(--ink-dim);
+  font-size: 9px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.card__gauge-group:first-child {
+  margin-top: 0;
+}
+
+.card__gauge-row {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  gap: 6px;
+  align-items: baseline;
+  line-height: 15px;
+}
+
+.card__gauge-name {
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+.card__gauge-val {
+  color: var(--ink);
+  text-align: right;
+}
+
+.card__gauge-text {
+  color: var(--ink-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card__gauge-level {
+  white-space: nowrap;
+  color: var(--ink-dim);
+}
+
+.card__gauge-row[data-level='thin'] .card__gauge-level,
+.card__gauge-row[data-level='large'] .card__gauge-level {
+  color: #f5b25a;
+}
+
+.card__gauge-row[data-level='extreme'] .card__gauge-level {
+  color: #ff7a59;
+  font-weight: 600;
+}
+
+.card__gauge-row[data-level='lean'] .card__gauge-level,
+.card__gauge-row[data-level='raised'] .card__gauge-level {
+  color: var(--ink);
+}
+
+.card__gauge-note {
+  margin-top: 2px;
+  color: var(--ink);
+  line-height: 14px;
+  white-space: normal;
+}
+
+.card__gauge-note[data-tone='warn'] {
+  color: #f5b25a;
+}
+
+.card__gauge-basis,
+.card__gauge-stamp {
+  margin-top: 2px;
+  color: var(--ink-dim);
+  font-size: 9px;
+  line-height: 12px;
+  white-space: normal;
+}
+
+.card__gauge-stamp {
+  text-align: right;
+}
+
 .card__position-cell {
   display: inline-flex;
   gap: 3px;
