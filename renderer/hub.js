@@ -190,6 +190,8 @@ hub.onRequest(async ({ reqId, market, method, args = [] }) => {
       data = await setLiquidations(...args);
     } else if (method === 'setCoinbase') {
       data = await setCoinbase(...args);
+    } else if (method === 'coinbaseProduct') {
+      data = await coinbase.resolve(...args);
     } else if (method === 'coinbaseCandles') {
       data = await coinbase.getCandles(...args);
     } else if (method === 'venueHistory') {
