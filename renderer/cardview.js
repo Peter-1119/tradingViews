@@ -16,6 +16,7 @@ import { PriceAlertController } from './price-alerts.js';
 import { Toolbar } from './ui/toolbar.js';
 import { WatchlistMenu, WATCHLIST_MAX, sameEntry, entryLabel, watchIndex } from './ui/watchlist.js';
 import { DRAWING_COLORS } from './drawing-colors.js';
+import { segmentTouchesBox } from './box-select.js';
 import { FootprintBook } from './footprint.js';
 import { buildPeriodProfiles, sessionBounds, PERIOD_4H, ProfileSource, rangeInterval } from './volume-profile.js';
 import { intervalToMs } from './datafeed/provider.js';
@@ -615,6 +616,7 @@ export class CardView {
     this.loadRects();
     this.bindTrendInput();
     this.bindColorInput();
+    this.bindSelectInput();
     this.offTrends = window.stockcard.onTrendlinesChanged(({ symbol, trendlines }) => {
       if (this.destroyed || symbol !== this.card.symbol) return;
       this.trends = trendlines;
@@ -789,6 +791,10 @@ export class CardView {
       this.setDrawingsHidden(!this.card.hideDrawings);
       return;
     }
+    if (id === 'drawio') {
+      this.drawingsMenu(value);
+      return;
+    }
     if (id === 'footprint') {
       if (value.startsWith('ratio:')) {
         this.onPatch({ footprint: true, fpRatio: value.slice(6) });
@@ -808,7 +814,9 @@ export class CardView {
     const next = id === this.activeTool ? 'cursor' : id;
     // Picking up a drawing tool brings the drawings back: a new line drawn
     // onto a hidden layer would vanish the moment it was let go.
-    if (DRAWING_TOOLS.includes(next)) this.revealDrawings();
+    // Box-selecting what cannot be seen would delete it unseen.
+    if (DRAWING_TOOLS.includes(next) || next === 'select') this.revealDrawings();
+    if (next !== 'select') this.cancelSelectBox();
     this.activeTool = next;
     this.toolbar.setActive(next);
     this.dismissMeasure();
@@ -825,6 +833,193 @@ export class CardView {
     if (!!this.card.hideDrawings === !!hidden) return;
     // The chart and the rail follow when the store echoes the change back.
     this.onPatch({ hideDrawings: !!hidden });
+  }
+
+  /** The rail's drawings menu: box-select, delete all, export and load. */
+  async drawingsMenu(value) {
+    const symbol = this.card.symbol;
+    if (value === 'select') {
+      if (this.activeTool !== 'select') this.setActiveTool('select');
+      return;
+    }
+    try {
+      if (value === 'clear') {
+        await this.removeDrawingSet(null);
+        return;
+      }
+      if (value === 'export:symbol' || value === 'export:all') {
+        const all = value === 'export:all';
+        const res = await window.stockcard.exportDrawings(all ? null : symbol);
+        if (res.empty) {
+          this.notify(all ? t('還沒有任何繪圖可以匯出') : t('{symbol} 沒有繪圖可以匯出', { symbol: prettySymbol(symbol) }));
+        } else if (!res.canceled) {
+          this.notify(t('已匯出 {count} 個繪圖（{symbols} 個幣種）', { count: res.count, symbols: res.symbols }), 6000);
+        }
+        return;
+      }
+      if (value === 'import:merge' || value === 'import:replace') {
+        const res = await window.stockcard.importDrawings(value.slice(7));
+        if (res.canceled) return;
+        if (res.error) {
+          this.notify(res.error, 8000);
+          return;
+        }
+        this.revealDrawings();
+        // Undo steps from before an import would act on drawings it may have replaced.
+        if (value === 'import:replace') this.undoStack.length = 0;
+        const names = res.symbols.slice(0, 3).map(prettySymbol).join('、');
+        const where = res.symbols.length > 3 ? t('{names} 等 {n} 個幣種', { names, n: res.symbols.length }) : names;
+        let text =
+          value === 'import:replace'
+            ? t('已覆蓋 {symbols}：刪除 {removed} 個、載入 {added} 個繪圖', { symbols: where, removed: res.removed, added: res.added })
+            : res.skipped
+              ? t('已載入 {added} 個繪圖到 {symbols}（{skipped} 個重複或無效，略過）', { added: res.added, symbols: where, skipped: res.skipped })
+              : t('已載入 {added} 個繪圖到 {symbols}', { added: res.added, symbols: where });
+        if (!res.symbols.includes(String(symbol).toUpperCase())) {
+          text += ` ${t('（檔案裡沒有這張卡的 {symbol}）', { symbol: prettySymbol(symbol) })}`;
+        }
+        this.notify(text, 8000);
+      }
+    } catch (err) {
+      console.error('[card] drawings menu failed', err);
+      this.notify(t('繪圖檔處理失敗：{message}', { message: err && err.message ? err.message : String(err) }), 8000);
+    }
+  }
+
+  /**
+   * Delete drawings of this symbol, {kind: [id]}, or all of them when `ids`
+   * is null, as one step Ctrl+Z puts back.
+   */
+  async removeDrawingSet(ids) {
+    const symbol = this.card.symbol;
+    const removed = await window.stockcard.removeDrawings(symbol, ids);
+    const count = Object.values(removed || {}).reduce((n, list) => n + list.length, 0);
+    if (!count) {
+      this.notify(ids ? t('框裡沒有繪圖') : t('{symbol} 沒有繪圖', { symbol: prettySymbol(symbol) }));
+      return;
+    }
+    this.pushUndo({ kind: 'restore', drawings: removed });
+    this.notify(t('已刪除 {count} 個繪圖，Ctrl+Z 復原', { count }), 5000);
+  }
+
+  /**
+   * Box-select to delete: with the tool armed, a drag draws a box, and on
+   * release every drawing it touches goes, as one undo step. Listening on
+   * the card root in the capture phase puts it ahead of the chart's own
+   * gestures, so a box started on a level does not drag the level, and a
+   * double-click does not drop a new one.
+   */
+  bindSelectInput() {
+    const chartEl = this.chartEl;
+    const local = (event) => {
+      const rect = chartEl.getBoundingClientRect();
+      return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    };
+    this.selectBoxEl = el('div.card__select-box', { hidden: true }, el('span.card__select-count'));
+    chartEl.append(this.selectBoxEl);
+
+    this.onSelectDown = (event) => {
+      if (this.activeTool !== 'select' || event.button !== 0) return;
+      if (this.offChart(event)) return; // the rail, reset button and such are not the chart
+      const { x, y } = local(event);
+      if (!this.chart.inPlot(x, y)) return; // the axes belong to the chart
+      event.preventDefault();
+      event.stopPropagation();
+      this.selecting = { x0: x, y0: y, x1: x, y1: y };
+      this.chart.setInteractionEnabled(false);
+      this.drawSelectBox();
+    };
+    this.onSelectMove = (event) => {
+      if (!this.selecting) return;
+      const { x, y } = this.clampToPlot(local(event));
+      this.selecting.x1 = x;
+      this.selecting.y1 = y;
+      this.drawSelectBox();
+    };
+    this.onSelectUp = async () => {
+      if (!this.selecting) return;
+      const box = this.selecting;
+      this.cancelSelectBox();
+      // A click is not a box.
+      if (Math.abs(box.x1 - box.x0) < 4 && Math.abs(box.y1 - box.y0) < 4) return;
+      const ids = this.drawingsInBox(box);
+      if (ids) await this.removeDrawingSet(ids);
+    };
+    this.onSelectSwallow = (event) => {
+      if (this.activeTool === 'select' && !this.offChart(event)) event.stopPropagation();
+    };
+    this.root.addEventListener('mousedown', this.onSelectDown, true);
+    this.root.addEventListener('dblclick', this.onSelectSwallow, true);
+    window.addEventListener('mousemove', this.onSelectMove);
+    window.addEventListener('mouseup', this.onSelectUp);
+  }
+
+  /** A point kept inside the plot, so a box dragged past the axes stops at them. */
+  clampToPlot({ x, y }) {
+    let height = 0;
+    try {
+      height = this.chart.chart.panes()[0].getHeight();
+    } catch {
+      height = this.chartEl.clientHeight;
+    }
+    const width = this.chart.plotWidth();
+    return { x: Math.max(0, Math.min(width - 1, x)), y: Math.max(0, Math.min(height - 1, y)) };
+  }
+
+  drawSelectBox() {
+    const s = this.selecting;
+    const box = this.selectBoxEl;
+    if (!s || !box) return;
+    box.hidden = false;
+    box.style.left = `${Math.min(s.x0, s.x1)}px`;
+    box.style.top = `${Math.min(s.y0, s.y1)}px`;
+    box.style.width = `${Math.abs(s.x1 - s.x0)}px`;
+    box.style.height = `${Math.abs(s.y1 - s.y0)}px`;
+    const ids = this.drawingsInBox(s);
+    const count = ids ? Object.values(ids).reduce((n, list) => n + list.length, 0) : 0;
+    box.firstChild.textContent = count ? t('刪除 {count} 個', { count }) : '';
+  }
+
+  cancelSelectBox() {
+    if (!this.selecting) return;
+    this.selecting = null;
+    if (this.selectBoxEl) this.selectBoxEl.hidden = true;
+    if (this.chart) this.chart.setInteractionEnabled(true);
+  }
+
+  /**
+   * The drawings a box in chart pixels touches, {kind: [id]}, worked out in
+   * time and price so it holds for anchors scrolled off screen: a level whose
+   * price is inside it, a trend line or Fib whose segment crosses it, a
+   * rectangle that overlaps it, a range profile whose span overlaps its time.
+   */
+  drawingsInBox(box) {
+    if (!this.chart) return null;
+    const a = this.chart.anchorAt(Math.min(box.x0, box.x1), Math.min(box.y0, box.y1));
+    const b = this.chart.anchorAt(Math.max(box.x0, box.x1), Math.max(box.y0, box.y1));
+    if (!a || !b) return null;
+    const area = {
+      t0: Math.min(a.time, b.time),
+      t1: Math.max(a.time, b.time),
+      p0: Math.min(a.price, b.price),
+      p1: Math.max(a.price, b.price),
+    };
+    const levels = [...this.chart.levels.values()].map((entry) => entry.level);
+    return {
+      levels: levels.filter((l) => l.price >= area.p0 && l.price <= area.p1).map((l) => l.id),
+      trendlines: this.trends.filter((d) => segmentTouchesBox(d.a, d.b, area)).map((d) => d.id),
+      fibs: this.fibs.filter((d) => segmentTouchesBox(d.a, d.b, area)).map((d) => d.id),
+      rects: this.rects
+        .filter(
+          (d) =>
+            Math.max(d.a.time, d.b.time) >= area.t0 &&
+            Math.min(d.a.time, d.b.time) <= area.t1 &&
+            Math.max(d.a.price, d.b.price) >= area.p0 &&
+            Math.min(d.a.price, d.b.price) <= area.p1
+        )
+        .map((d) => d.id),
+      vranges: this.vranges.filter((d) => d.from <= area.t1 && (d.to == null || d.to >= area.t0)).map((d) => d.id),
+    };
   }
 
   /* --------------------------------------------------------------- colours */
@@ -2625,6 +2820,11 @@ export class CardView {
         case 'vrange-move':
           await window.stockcard.updateVRange(s, op.id, op.from);
           break;
+        case 'restore':
+          // A box-select or delete-all: put every drawing back, ids and all,
+          // so older steps naming them still work.
+          await window.stockcard.restoreDrawings(s, op.drawings);
+          break;
         default:
           break;
       }
@@ -2712,6 +2912,7 @@ export class CardView {
     this.onToolEscape = (event) => {
       if (event.key !== 'Escape' || lastActive !== this) return;
       this.cancelTrend();
+      this.cancelSelectBox();
       if (this.activeTool !== 'cursor') this.setActiveTool('cursor');
     };
     window.addEventListener('keydown', this.onToolEscape);
@@ -3699,6 +3900,12 @@ export class CardView {
     if (this.offLevels) this.offLevels();
     this.closePalette();
     if (this.onDrawingContext) this.chartEl.removeEventListener('contextmenu', this.onDrawingContext);
+    if (this.onSelectDown) {
+      this.root.removeEventListener('mousedown', this.onSelectDown, true);
+      this.root.removeEventListener('dblclick', this.onSelectSwallow, true);
+      window.removeEventListener('mousemove', this.onSelectMove);
+      window.removeEventListener('mouseup', this.onSelectUp);
+    }
     if (this.onLevelDblClick) {
       this.chartEl.removeEventListener('dblclick', this.onLevelDblClick);
       this.chartEl.removeEventListener('click', this.onLevelClick);

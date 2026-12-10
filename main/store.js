@@ -12,6 +12,7 @@
 const Store = require('electron-store');
 const { screen } = require('electron');
 const { randomUUID } = require('crypto');
+const drawingFile = require('./drawing-file');
 
 const INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'];
 const CHART_TYPES = ['candlestick', 'line', 'area'];
@@ -923,6 +924,80 @@ function removeVRange(symbol, id) {
   );
 }
 
+/* -------------------------------------------------- all drawings at once */
+
+/** Each drawing kind's store entry and its list accessors, in file order. */
+const DRAWING_STORES = {
+  levels: { entry: 'levels', get: getLevels, set: setLevels },
+  trendlines: { entry: 'trendlines', get: getTrendlines, set: setTrendlines },
+  rects: { entry: 'rects', get: getRects, set: setRects },
+  fibs: { entry: 'fibs', get: getFibs, set: setFibs },
+  vranges: { entry: 'vranges', get: getVRanges, set: setVRanges },
+};
+
+/** Every drawing of one symbol: {kind: [record]}. */
+function getDrawings(symbol) {
+  const out = {};
+  for (const [kind, s] of Object.entries(DRAWING_STORES)) out[kind] = s.get(symbol);
+  return out;
+}
+
+/** Every symbol that has a drawing of any kind. */
+function drawingSymbols() {
+  const keys = new Set();
+  for (const s of Object.values(DRAWING_STORES)) {
+    const all = store.get(s.entry) || {};
+    for (const [key, list] of Object.entries(all)) if (Array.isArray(list) && list.length) keys.add(key);
+  }
+  return [...keys].sort();
+}
+
+/** {SYMBOL: {kind: [record]}} for one symbol, or for every symbol when `symbol` is null. */
+function getAllDrawings(symbol = null) {
+  const symbols = symbol ? [levelKey(symbol)] : drawingSymbols();
+  const out = {};
+  for (const key of symbols) if (key) out[key] = getDrawings(key);
+  return out;
+}
+
+/**
+ * Remove drawings by id, `ids` being {kind: [id]}; all of the symbol's when
+ * `ids` is null. Returns what was removed, ids and all, so it can be put back.
+ */
+function removeDrawings(symbol, ids = null) {
+  const removed = {};
+  for (const [kind, s] of Object.entries(DRAWING_STORES)) {
+    const list = s.get(symbol);
+    const drop = ids ? new Set(Array.isArray(ids[kind]) ? ids[kind] : []) : null;
+    const gone = drop ? list.filter((d) => drop.has(d.id)) : list;
+    if (!gone.length) continue;
+    removed[kind] = gone;
+    s.set(symbol, drop ? list.filter((d) => !drop.has(d.id)) : []);
+  }
+  return removed;
+}
+
+/**
+ * Add `entry` ({kind: [record]}) to a symbol's drawings, skipping any already
+ * there. `replace` clears the symbol first. Returns how many were added.
+ */
+function mergeDrawings(symbol, entry, { replace = false, keepIds = false } = {}) {
+  let added = 0;
+  for (const [kind, s] of Object.entries(DRAWING_STORES)) {
+    const incoming = Array.isArray(entry && entry[kind]) ? entry[kind] : [];
+    const existing = replace ? [] : s.get(symbol);
+    if (!incoming.length) {
+      if (replace && s.get(symbol).length) s.set(symbol, []);
+      continue;
+    }
+    const merged = drawingFile.mergeList(kind, existing, incoming, { keepIds });
+    // The store sanitizes, drops duplicates and caps the list; count what it kept.
+    const kept = s.set(symbol, merged.list);
+    added += Math.max(0, kept.length - existing.length);
+  }
+  return added;
+}
+
 module.exports = {
   INTERVALS,
   CHART_TYPES,
@@ -987,4 +1062,9 @@ module.exports = {
   addVRange,
   updateVRange,
   removeVRange,
+  getDrawings,
+  getAllDrawings,
+  drawingSymbols,
+  removeDrawings,
+  mergeDrawings,
 };

@@ -891,6 +891,36 @@ button {
   -webkit-app-region: no-drag;
 }
 
+/* Box-select to delete: the box being dragged, and how many drawings it would take. */
+.card__select-box {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  border: 1px dashed rgba(248, 113, 113, 0.95);
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.card__select-box[hidden] {
+  display: none;
+}
+
+.card__select-count {
+  position: absolute;
+  /* Inside the box: above it, a box started at the top would cut it off. */
+  left: 2px;
+  top: 2px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(11, 15, 23, 0.9);
+  color: #fca5a5;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.card__select-count:empty {
+  display: none;
+}
+
 /* Reset-view button, in the corner where the price and time axes meet. */
 .card__reset {
   position: absolute;

@@ -13,6 +13,7 @@ App 在磁碟上存了什麼、在哪裡、什麼格式。除非用 `--user-data
 | 足跡圖 | `footprint/[_perp/]{SYMBOL}/{hour}.fp`，只留最近 12 小時 | BTC 每 12 小時約 1.5 MB |
 | 交易金鑰 | `trading-credentials.bin`（DPAPI 加密） | 很小 |
 | 模擬帳戶 | `paper-account.json`，備份是 `paper-account-<時間>.json` | 很小 |
+| 載入覆蓋前的繪圖備份 | `drawing-backups/drawings-<時間>.json`，保留最新 20 份 | 很小 |
 
 掛單牆只存在記憶體裡（hub 保留六小時內消失的牆），不會寫進磁碟。
 

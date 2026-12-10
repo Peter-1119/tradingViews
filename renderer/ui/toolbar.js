@@ -41,6 +41,11 @@ const ICONS = {
   // Two edges and the profile between them: a volume profile over a chosen span.
   vrange: '<path d="M1.5 1.5v11" stroke-dasharray="1.6 1.4"/><path d="M12.5 1.5v11" stroke-dasharray="1.6 1.4"/>'
     + '<path d="M3.5 4h4"/><path d="M3.5 6.5h7"/><path d="M3.5 9h5"/><path d="M3.5 11.5h2.5"/>',
+  // A dashed selection box with a cross in it: box-select to delete.
+  select: '<rect x="1.5" y="1.5" width="11" height="11" rx="0.5" stroke-dasharray="2 1.6" stroke-width="1.2"/>'
+    + '<path d="M5 5l4 4M9 5l-4 4"/>',
+  // A sheet with an arrow out and in: the drawings to and from a file.
+  drawio: '<path d="M8.5 1.5H3.5v11h7V3.5z"/><path d="M8.5 1.5v2h2"/><path d="M7 6v4.5"/><path d="M5.3 8.8L7 10.5l1.7-1.7"/>',
   // An eye with a slash: hide the drawings (lit while they are hidden).
   drawings: '<path d="M1.5 7s2-3.8 5.5-3.8S12.5 7 12.5 7 10.5 10.8 7 10.8 1.5 7 1.5 7z"/>'
     + '<circle cx="7" cy="7" r="1.6"/><path d="M2.5 12l9-10"/>',
@@ -196,6 +201,27 @@ export const TOOLS = [
     label: t('隱藏繪圖'),
     hint: t('隱藏 / 顯示畫的線和圖形（Alt+H）：水平線、趨勢線、斐波那契、矩形、區間成交量分布。只是藏起來，不會刪除，再按一次就回來。隱藏時拿起畫圖工具或新增水平線，會自動顯示'),
     toggle: true,
+  },
+  {
+    id: 'select',
+    label: t('框選刪除'),
+    hint: t('框選刪除：拖曳一個框，框到的水平線、趨勢線、矩形、斐波那契、區間成交量分布會一起刪除（Ctrl+Z 復原）。按 Esc 放下工具'),
+  },
+  {
+    id: 'drawio',
+    label: t('繪圖管理'),
+    hint: t('繪圖管理：刪除這個幣種的全部繪圖、匯出成 JSON 檔、從檔案載入（合併或覆蓋），在另一台電腦畫的線可以帶過來'),
+    menu: [
+      { heading: t('刪除') },
+      { value: 'select', label: t('框選刪除…') },
+      { value: 'clear', label: t('刪除這個幣種的全部繪圖') },
+      { heading: t('匯出成檔案') },
+      { value: 'export:symbol', label: t('匯出這個幣種') },
+      { value: 'export:all', label: t('匯出所有幣種') },
+      { heading: t('從檔案載入') },
+      { value: 'import:merge', label: t('載入（合併）：保留原本的線，加上檔案裡的') },
+      { value: 'import:replace', label: t('載入（覆蓋）：刪除原本的線，只留檔案裡的') },
+    ],
   },
   {
     id: 'htf',

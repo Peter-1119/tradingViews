@@ -63,6 +63,39 @@ The **eye** icon (or `Alt+H`) hides every level, trend line, Fib, rectangle and 
 - Hidden drawings can't be grabbed, so you never drag a line you can't see. Picking up a drawing tool, adding a level or pressing `Ctrl+Z` while hidden shows them again, so a new line does not vanish as soon as you let go.
 - Price alerts, position and order lines, opens and highs / lows are not drawings and stay visible.
 
+## Delete many at once
+
+- **Box delete** (the dashed box with a cross on the rail): drag a box, and every level, trend line, rectangle, Fib and range volume profile it touches is deleted when you let go. While dragging, the box shows how many it will take. A level counts when its price is inside the box, a trend line or Fib when its segment crosses it, a range profile when its time span overlaps it. `Esc` puts the tool down.
+- **Delete all of this symbol's drawings**: in the **Manage drawings** menu (the sheet with an arrow).
+- Both are one `Ctrl+Z` step: every drawing comes back, on every card of the symbol.
+
+## Carry drawings to another computer
+
+The **Manage drawings** menu exports drawings to a JSON file and loads them back:
+
+- **Export this symbol** or **Export all symbols** writes `tapecard-drawings-….json` (to Documents by default).
+- **Load (merge)** keeps what is drawn and adds what the file has; a drawing already there (same place, any colour) is not added twice, so loading the same file again changes nothing.
+- **Load (replace)** deletes the current drawings of the symbols in the file and keeps only the file's. A file of **all symbols** replaces every symbol's drawings, including symbols the file does not list. It asks first, and backs up what it deletes to `drawing-backups` in the app's folder (`%APPDATA%\stock-card`, the newest 20); Load (merge) on a backup puts them back. A load cannot be undone with `Ctrl+Z`.
+
+The file is plain JSON, one entry per symbol, so it can be edited or written by a script:
+
+```json
+{
+  "app": "TapeCard", "kind": "drawings", "version": 1, "scope": "symbol",
+  "symbols": {
+    "ETHUSDT": {
+      "levels":     [{ "price": 1485, "color": "#ef4444" }],
+      "trendlines": [{ "a": { "time": 1765300000, "price": 1408 }, "b": { "time": 1765400000, "price": 1456 } }],
+      "rects":      [{ "a": { "time": 1765300000, "price": 1423 }, "b": { "time": 1765350000, "price": 1408 } }],
+      "fibs":       [{ "a": { "time": 1765300000, "price": 1400 }, "b": { "time": 1765400000, "price": 1518 } }],
+      "vranges":    [{ "from": 1765300000, "to": null }]
+    }
+  }
+}
+```
+
+Times are unix seconds (milliseconds and ISO dates such as `"2026-12-09T13:00:00Z"` are read too). `color` is `#rrggbb` and may be left out; Fibs and range profiles have none. `to: null` is a range open to now. Every kind may be left out.
+
 ## Undo
 
 `Ctrl+Z` undoes adding, moving, recolouring and deleting levels, trend lines, Fibs, rectangles and range volume profiles, for example a line dragged by accident while dragging the time axis. Each card keeps its own history; switching symbols clears it.

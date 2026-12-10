@@ -68,6 +68,13 @@ const api = {
   updateVRange: (symbol, id, patch) => ipcRenderer.invoke('vranges:update', { symbol, id, patch }),
   removeVRange: (symbol, id) => ipcRenderer.invoke('vranges:remove', { symbol, id }),
   onVRangesChanged: (cb) => on('vranges:changed', cb),
+  /* ------------------------------------- all drawings: clear, box, files */
+  // ids: {levels, trendlines, rects, fibs, vranges: [id]}, or null for all of the symbol's.
+  removeDrawings: (symbol, ids) => ipcRenderer.invoke('drawings:remove', { symbol, ids }),
+  restoreDrawings: (symbol, drawings) => ipcRenderer.invoke('drawings:restore', { symbol, drawings }),
+  // The file dialogs open in the main process; the renderer sees only a summary.
+  exportDrawings: (symbol) => ipcRenderer.invoke('drawings:export', { symbol }),
+  importDrawings: (mode) => ipcRenderer.invoke('drawings:import', { mode }),
 
   /* --------------------------------------------------------- window */
   getBounds: () => ipcRenderer.invoke('window:get-bounds'),

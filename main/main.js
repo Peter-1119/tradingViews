@@ -33,6 +33,7 @@ const alerts = require('./alerts');
 const trading = require('./trading/service');
 const paper = require('./trading/paper');
 const secureDns = require('./secure-dns');
+const drawingFile = require('./drawing-file');
 
 // A resting order filled or a TP/SL went off: say so on the desktop too.
 trading.onFill((batch) => alerts.fireFill(batch));
@@ -430,6 +431,160 @@ ipcMain.handle('vranges:update', (_event, { symbol, id, patch } = {}) => {
 ipcMain.handle('vranges:remove', (_event, { symbol, id } = {}) => {
   store.removeVRange(symbol, id);
   return broadcastVRanges(symbol);
+});
+
+/* ------------------------------------------- all drawings: clear, files */
+
+/** Every kind's broadcast for one symbol, after a change that touched them all. */
+function broadcastDrawings(symbol) {
+  broadcastLevels(symbol);
+  broadcastFibs(symbol);
+  broadcastRects(symbol);
+  broadcastTrendlines(symbol);
+  broadcastVRanges(symbol);
+}
+
+/** Remove by id ({kind: [id]}), or every drawing of the symbol when `ids` is null. Returns what went. */
+ipcMain.handle('drawings:remove', (_event, { symbol, ids = null } = {}) => {
+  if (!symbol) return {};
+  const removed = store.removeDrawings(symbol, ids);
+  if (drawingFile.countDrawings(removed)) broadcastDrawings(symbol);
+  return removed;
+});
+
+/** Put back what drawings:remove returned (undo), ids and all. */
+ipcMain.handle('drawings:restore', (_event, { symbol, drawings } = {}) => {
+  if (!symbol || !drawings) return 0;
+  const added = store.mergeDrawings(symbol, drawings, { keepIds: true });
+  broadcastDrawings(symbol);
+  return added;
+});
+
+/** Today and the time, for file names: 20261210-0130. */
+function fileStamp(date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}`;
+}
+
+/**
+ * Before an import replaces drawings, the ones it replaces go to a file in
+ * the app's folder: an import cannot be undone with Ctrl+Z, and a wrong file
+ * would otherwise cost every line on the chart. The newest 20 are kept.
+ */
+function backupDrawings(bySymbol) {
+  const dir = path.join(app.getPath('userData'), 'drawing-backups');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `drawings-${fileStamp()}-${randomUUID().slice(0, 4)}.json`);
+  fs.writeFileSync(file, JSON.stringify(drawingFile.buildDrawingFile(bySymbol, 'all'), null, 2), 'utf8');
+  const old = fs
+    .readdirSync(dir)
+    .filter((name) => /^drawings-.*\.json$/.test(name))
+    .sort()
+    .slice(0, -20);
+  for (const name of old) {
+    try {
+      fs.unlinkSync(path.join(dir, name));
+    } catch {
+      /* a backup we could not delete is only clutter */
+    }
+  }
+  return file;
+}
+
+/** One symbol's drawings to a file, or every symbol's when `symbol` is null. */
+ipcMain.handle('drawings:export', async (event, { symbol = null } = {}) => {
+  const bySymbol = store.getAllDrawings(symbol);
+  const data = drawingFile.buildDrawingFile(bySymbol, symbol ? 'symbol' : 'all');
+  const count = Object.values(data.symbols).reduce((n, entry) => n + drawingFile.countDrawings(entry), 0);
+  if (!count) return { empty: true };
+  const res = await dialog.showSaveDialog(windows.windowFromEvent(event), {
+    title: symbol ? t('匯出 {symbol} 的繪圖', { symbol: String(symbol).toUpperCase() }) : t('匯出所有幣種的繪圖'),
+    defaultPath: path.join(
+      app.getPath('documents'),
+      `tapecard-drawings-${symbol ? String(symbol).toUpperCase() : 'all'}-${fileStamp()}.json`
+    ),
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  if (res.canceled || !res.filePath) return { canceled: true };
+  fs.writeFileSync(res.filePath, JSON.stringify(data, null, 2), 'utf8');
+  return { path: res.filePath, count, symbols: Object.keys(data.symbols).length };
+});
+
+const DRAWING_FILE_ERRORS = {
+  'not-json': () => t('這不是 JSON 檔案，或內容已經損壞'),
+  'not-drawings': () => t('這個 JSON 不是 TapeCard 的繪圖檔（找不到 symbols）'),
+  'newer-version': () => t('這個繪圖檔是較新版本的 TapeCard 匯出的，請先更新這台電腦的 TapeCard'),
+  'too-big': () => t('檔案太大，不像是繪圖檔'),
+};
+
+/**
+ * Load a drawings file. 'merge' adds what is not already drawn; 'replace'
+ * makes the file the drawings: the symbols in it lose their current ones,
+ * and a file of every symbol replaces every symbol's. A replace asks first
+ * and backs up what it replaces.
+ */
+ipcMain.handle('drawings:import', async (event, { mode = 'merge' } = {}) => {
+  const win = windows.windowFromEvent(event);
+  const picked = await dialog.showOpenDialog(win, {
+    title: mode === 'replace' ? t('載入繪圖檔（覆蓋）') : t('載入繪圖檔（合併）'),
+    defaultPath: app.getPath('documents'),
+    properties: ['openFile'],
+    filters: [
+      { name: 'JSON', extensions: ['json'] },
+      { name: t('所有檔案'), extensions: ['*'] },
+    ],
+  });
+  if (picked.canceled || !picked.filePaths.length) return { canceled: true };
+  const file = picked.filePaths[0];
+  let parsed;
+  try {
+    if (fs.statSync(file).size > 20 * 1024 * 1024) throw new drawingFile.DrawingFileError('too-big');
+    parsed = drawingFile.parseDrawingFile(fs.readFileSync(file, 'utf8'));
+  } catch (err) {
+    const words = err && DRAWING_FILE_ERRORS[err.code];
+    return { error: words ? words() : t('讀不到這個檔案') };
+  }
+  const symbols = Object.keys(parsed.symbols);
+  const inFile = symbols.reduce((n, s) => n + drawingFile.countDrawings(parsed.symbols[s]), 0);
+  if (!symbols.length) return { error: t('檔案裡沒有任何繪圖') };
+
+  const replace = mode === 'replace';
+  // Replacing a file of every symbol clears the symbols it does not list too.
+  const targets = replace && parsed.scope === 'all' ? [...new Set([...store.drawingSymbols(), ...symbols])] : symbols;
+  let backup = null;
+  let removed = 0;
+  if (replace) {
+    const current = {};
+    for (const s of targets) current[s] = store.getDrawings(s);
+    removed = Object.values(current).reduce((n, entry) => n + drawingFile.countDrawings(entry), 0);
+    if (removed) {
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning',
+        buttons: [t('覆蓋'), t('取消')],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+        title: t('載入繪圖檔（覆蓋）'),
+        message:
+          parsed.scope === 'all'
+            ? t('會刪除所有幣種目前的 {removed} 個繪圖，換成檔案裡的 {count} 個。', { removed, count: inFile })
+            : t('會刪除 {symbols} 目前的 {removed} 個繪圖，換成檔案裡的 {count} 個。', {
+                symbols: symbols.join('、'),
+                removed,
+                count: inFile,
+              }),
+        detail: t('被刪除的繪圖會先備份到 TapeCard 資料夾的 drawing-backups，可以用「載入（合併）」放回來。'),
+      });
+      if (response !== 0) return { canceled: true };
+      backup = backupDrawings(current);
+    }
+  }
+  let added = 0;
+  for (const s of targets) {
+    added += store.mergeDrawings(s, parsed.symbols[s] || {}, { replace });
+    broadcastDrawings(s);
+  }
+  return { added, skipped: Math.max(0, inFile - added), removed, symbols, backup };
 });
 
 /* -------------------------------------------------------- IPC: windows */

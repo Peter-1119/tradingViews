@@ -13,6 +13,7 @@ What the app keeps on disk, where, and in what format. Everything is under the u
 | Footprint | `footprint/[_perp/]{SYMBOL}/{hour}.fp`, last 12 hours | ~1.5 MB per 12 hours on BTC |
 | Trading keys | `trading-credentials.bin` (DPAPI-encrypted) | Small |
 | Paper account | `paper-account.json`, backups `paper-account-<time>.json` | Small |
+| Drawings replaced by a load | `drawing-backups/drawings-<time>.json`, the newest 20 | Small |
 
 Order-book walls are kept only in memory (six hours of ended walls in the hub); nothing about them is written.
 
