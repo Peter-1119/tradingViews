@@ -388,12 +388,62 @@ button {
 }
 
 .card__interval {
+  font: inherit;
   font-size: 10px;
   padding: 1px 5px;
+  border: 0;
   border-radius: 5px;
   background: rgba(148, 163, 184, 0.16);
   color: var(--ink-dim);
   white-space: nowrap;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.card__interval:hover {
+  background: rgba(148, 163, 184, 0.3);
+  color: var(--ink);
+}
+
+/* The interval list under the chip: one row of choices, one click each. */
+.card__interval-menu {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(11, 15, 23, 0.95);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  -webkit-app-region: no-drag;
+}
+
+.card__interval-menu[hidden] {
+  display: none;
+}
+
+.card__interval-opt {
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink-dim);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.card__interval-opt:hover {
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--ink);
+}
+
+.card__interval-opt.is-active {
+  background: rgba(148, 163, 184, 0.3);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /*

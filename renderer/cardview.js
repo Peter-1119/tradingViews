@@ -268,7 +268,10 @@ export class CardView {
       {
         type: 'button',
         title: t('常用幣種 (Alt+1~9、0 快速切換)'),
-        onclick: () => this.watchlist.toggle(),
+        onclick: () => {
+          this.closeIntervalMenu();
+          this.watchlist.toggle();
+        },
       },
       this.symbolText,
       el('span.card__symbol-caret', { text: '▾' })
@@ -295,9 +298,43 @@ export class CardView {
       type: 'button',
       onclick: () => this.setMarket(otherMarket(this.card.market)),
     });
-    this.intervalEl = el('span.card__interval', {
+    // The interval chip is a switch: a click opens the list of intervals right
+    // under it, the wheel over it steps one interval, and Alt+Left / Alt+Right
+    // do the same from anywhere on the card -- no trip to the settings panel.
+    this.intervals = intervals;
+    this.intervalEl = el('button.card__interval', {
+      type: 'button',
+      title: t('切換週期 (滾輪、Alt+← / Alt+→)'),
       text: INTERVAL_LABELS[this.card.interval] || this.card.interval,
+      onclick: () => this.toggleIntervalMenu(),
+      onwheel: (event) => {
+        event.preventDefault();
+        if (event.deltaY) this.stepInterval(event.deltaY > 0 ? 1 : -1);
+      },
     });
+    this.intervalOpts = intervals.map((interval) =>
+      el('button.card__interval-opt', {
+        type: 'button',
+        role: 'menuitemradio',
+        dataset: { interval },
+        text: INTERVAL_LABELS[interval] || interval,
+        onclick: () => {
+          this.closeIntervalMenu();
+          this.switchInterval(interval);
+        },
+      })
+    );
+    this.intervalMenu = el('div.card__interval-menu', { hidden: true, role: 'menu' }, this.intervalOpts);
+    this.onIntervalOutside = (event) => {
+      if (this.intervalMenu.hidden) return;
+      if (this.intervalMenu.contains(event.target) || this.intervalEl.contains(event.target)) return;
+      this.closeIntervalMenu();
+    };
+    this.onIntervalEscape = (event) => {
+      if (event.key === 'Escape' && !this.intervalMenu.hidden) this.closeIntervalMenu();
+    };
+    window.addEventListener('mousedown', this.onIntervalOutside, true);
+    window.addEventListener('keydown', this.onIntervalEscape);
     this.priceEl = el('span.card__price', { text: '—' });
     this.changeEl = el('span.card__change', { text: '—' });
     // The time, to the second, centred in the bar (see startClock).
@@ -507,6 +544,7 @@ export class CardView {
       this.dot,
       this.chartEl,
       this.watchlist.root,
+      this.intervalMenu,
       this.overlay,
       this.unlock,
       this.panel.root
@@ -2649,6 +2687,12 @@ export class CardView {
         this.setCompact(event.code === 'KeyM' ? 'mini' : 'ticker');
         return;
       }
+      // Alt+Left / Alt+Right: the next shorter / longer interval.
+      if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
+        event.preventDefault();
+        this.stepInterval(event.code === 'ArrowRight' ? 1 : -1);
+        return;
+      }
       // Alt+1..9, 0: the watchlist, in keyboard order (0 is the tenth).
       // `code` rather than `key`, so it works the same whatever the keyboard
       // layout or IME state.
@@ -3681,6 +3725,8 @@ export class CardView {
     clearTimeout(this.periodScrollTimer);
     this.toolbar.destroy();
     this.watchlist.destroy();
+    window.removeEventListener('mousedown', this.onIntervalOutside, true);
+    window.removeEventListener('keydown', this.onIntervalEscape);
     if (this.offFibs) this.offFibs();
     if (this.offRects) this.offRects();
     if (this.offVRanges) this.offVRanges();
@@ -3961,6 +4007,51 @@ export class CardView {
     }, ms);
   }
 
+  /* ------------------------------------------------------------ interval */
+
+  /** Same path as the settings panel's interval row. */
+  switchInterval(interval) {
+    if (!interval || interval === this.card.interval || !this.intervals.includes(interval)) return;
+    this.onPatch({ interval });
+  }
+
+  /** One interval shorter (-1) or longer (+1), stopping at either end. */
+  stepInterval(direction) {
+    const index = this.intervals.indexOf(this.card.interval);
+    const next = this.intervals[Math.min(this.intervals.length - 1, Math.max(0, index + direction))];
+    this.switchInterval(next);
+  }
+
+  toggleIntervalMenu() {
+    if (this.intervalMenu.hidden) this.openIntervalMenu();
+    else this.closeIntervalMenu();
+  }
+
+  openIntervalMenu() {
+    this.watchlist.close();
+    this.renderIntervalMenu();
+    // Under the chip, wherever the title bar has laid it out, but kept inside
+    // a narrow card rather than cut off at its right edge.
+    const chip = this.intervalEl.getBoundingClientRect();
+    const card = this.root.getBoundingClientRect();
+    this.intervalMenu.style.top = `${chip.bottom - card.top + 3}px`;
+    this.intervalMenu.hidden = false;
+    const room = card.width - this.intervalMenu.offsetWidth - 4;
+    this.intervalMenu.style.left = `${Math.max(4, Math.min(chip.left - card.left, room))}px`;
+  }
+
+  closeIntervalMenu() {
+    this.intervalMenu.hidden = true;
+  }
+
+  renderIntervalMenu() {
+    for (const opt of this.intervalOpts) {
+      const on = opt.dataset.interval === this.card.interval;
+      opt.classList.toggle('is-active', on);
+      opt.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+  }
+
   /* --------------------------------------------------------------- render */
 
   renderIdentity() {
@@ -3968,6 +4059,7 @@ export class CardView {
     this.renderMarket();
     this.renderWatch();
     this.intervalEl.textContent = INTERVAL_LABELS[this.card.interval] || this.card.interval;
+    this.renderIntervalMenu();
     this.pinBtn.classList.toggle('is-active', this.card.alwaysOnTop);
     this.root.title = '';
   }
