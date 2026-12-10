@@ -276,9 +276,12 @@ hub.onSubscribe(({ subId, market, symbol, interval, ownerId }) => {
   const previous = owners.get(subId);
   if (previous && previous.market !== market) feed(previous.market).unsubscribe(subId);
   owners.set(subId, { ownerId, market, symbol: String(symbol).toUpperCase() });
+  const upperSymbol = String(symbol).toUpperCase();
 
   provider.subscribe(subId, symbol, interval, {
-    onBar: (bar) => hub.emit(ownerId, 'datafeed:bar', { subId, market, bar }),
+    // Named with what it is a bar of: after a switch, a bar of the old interval
+    // still in flight must not land on the new chart (remote.js drops it).
+    onBar: (bar) => hub.emit(ownerId, 'datafeed:bar', { subId, market, symbol: upperSymbol, interval, bar }),
     onTicker: (ticker) => hub.emit(ownerId, 'datafeed:ticker', { subId, market, ticker }),
     onFunding: (funding) => hub.emit(ownerId, 'datafeed:funding', { subId, market, funding }),
     onOI: (oi) => hub.emit(ownerId, 'datafeed:oi', { subId, market, oi }),

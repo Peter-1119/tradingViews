@@ -6,6 +6,7 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
+- Switching interval no longer leaves a stray candle of the old interval at the end of the chart. A bar of the old interval still on its way from the hub landed after the new history as one more candle, and since every live update after it was older, the chart stopped moving until the next reload. Bars now say which symbol and interval they belong to, and the card drops the rest.
 - **Delete many drawings, and carry them between computers**: a box-delete tool on the rail (drag a box; everything it touches goes, one Ctrl+Z puts it back), and a Manage drawings menu with delete-all for the symbol, export to a JSON file (one symbol or all), and load from a file, merging with what is drawn or replacing it. A replace asks first and backs up what it deletes. The file format is in the drawing guide.
 - **Interval switch in the title bar**: the interval chip beside the symbol is now a button. A click opens the six intervals in a row right under it, one more click picks one; the wheel over the chip steps one interval, and Alt+Left / Alt+Right do the same from anywhere on the card. The settings panel still has its interval row.
 - The checklist no longer asks Coinbase for pairs it does not list. It guessed the pair from the Binance symbol, so a tokenised stock such as SNDKB (Binance spot for SNDK) asked for SNDKB-USD and got a 404 each time a card switched symbol. It now checks Coinbase's product list first, as the Coinbase pane already did.

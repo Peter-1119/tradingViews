@@ -22,6 +22,8 @@ export class RemoteProvider extends DataProvider {
     this.bridge = window.stockcard.datafeed;
     /** subId -> handlers */
     this.subs = new Map();
+    /** subId -> {symbol, interval} it is subscribed to now. */
+    this.subKeys = new Map();
     this.status = STATUS.IDLE;
     this.statusListeners = new Set();
 
@@ -30,7 +32,17 @@ export class RemoteProvider extends DataProvider {
       const handlers = this.subs.get(payload.subId);
       if (handlers && handlers[handlerName]) handlers[handlerName](payload[field]);
     };
-    this.bridge.onBar(route('onBar', 'bar'));
+    // A switch of interval or symbol keeps the subId, and bars of the old one
+    // already sent by the hub arrive after the new history is drawn. A 1h bar
+    // on a 4h chart lands after the last 4h bar as a new candle, and every
+    // live 4h update after it is older, so it is dropped and the chart stops.
+    // Bars say what they are bars of; anything not of the current one goes.
+    const routeBar = route('onBar', 'bar');
+    this.bridge.onBar((payload) => {
+      const key = payload && this.subKeys.get(payload.subId);
+      if (key && payload.interval && (payload.interval !== key.interval || payload.symbol !== key.symbol)) return;
+      routeBar(payload);
+    });
     this.bridge.onTicker(route('onTicker', 'ticker'));
     this.bridge.onFunding(route('onFunding', 'funding'));
     this.bridge.onOI(route('onOI', 'oi'));
@@ -172,12 +184,14 @@ export class RemoteProvider extends DataProvider {
 
   subscribe(subId, symbol, interval, handlers = {}) {
     this.subs.set(subId, handlers);
+    this.subKeys.set(subId, { symbol: String(symbol).toUpperCase(), interval });
     this.bridge.subscribe(subId, this.market, symbol, interval);
   }
 
   unsubscribe(subId) {
     if (!this.subs.has(subId)) return;
     this.subs.delete(subId);
+    this.subKeys.delete(subId);
     this.bridge.unsubscribe(subId, this.market);
   }
 
