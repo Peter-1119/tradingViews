@@ -170,6 +170,30 @@ function pickFibLevels(value) {
   return FIB_LEVELS.filter((x) => value.includes(x));
 }
 
+/**
+ * Opens by how many periods back (renderer/sessions.js OPEN_KEYS): today and
+ * the six days before, this week and the three before, this month and the two
+ * before.
+ */
+const OPEN_KEYS = [
+  ...[0, 1, 2, 3, 4, 5, 6].map((n) => `D${n}`),
+  ...[0, 1, 2, 3].map((n) => `W${n}`),
+  ...[0, 1, 2].map((n) => `M${n}`),
+];
+
+/**
+ * The opens a card draws. Cards saved before the list existed had a choice of
+ * this period's, the previous one's, or both, for each of their periods; that
+ * becomes the same keys, so nothing on screen changes.
+ */
+function pickOpenSet(card) {
+  if (Array.isArray(card.openSet)) return OPEN_KEYS.filter((key) => card.openSet.includes(key));
+  const which = pick(card.opensWhich, ['current', 'prev', 'both'], 'current');
+  const periods = Array.isArray(card.levelPeriods) ? card.levelPeriods : ['D', 'W', 'M'];
+  const backs = which === 'both' ? [0, 1] : which === 'prev' ? [1] : [0];
+  return OPEN_KEYS.filter((key) => periods.includes(key[0]) && backs.includes(Number(key.slice(1))));
+}
+
 function pickMarket(value) {
   return pick(value, MARKETS, 'spot');
 }
@@ -315,9 +339,9 @@ function sanitizeCard(raw, index = 0) {
     // exchange's candles), New York or London midnight, or the New York
     // (09:30) or London (08:00) stock market open.
     levelAnchor: pick(card.levelAnchor, ['utc', 'ny', 'nyse', 'london', 'lse'], 'utc'),
-    // Which opens: this period's, the previous one's (yesterday, last week,
-    // last month), or both.
-    opensWhich: pick(card.opensWhich, ['current', 'prev', 'both'], 'current'),
+    // Which opens, one by one: up to seven days, four weeks and three months
+    // back (OPEN_KEYS).
+    openSet: pickOpenSet(card),
     // Highs and lows: of the previous period, the current one so far, or both.
     hilo: pick(card.hilo, ['off', 'prev', 'current', 'both'], 'off'),
     levelPeriods: Array.isArray(card.levelPeriods)

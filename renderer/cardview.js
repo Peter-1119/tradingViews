@@ -30,7 +30,15 @@ import { ChecklistPanel } from './checklist-view.js';
 import { readDepth, readLiquidations, DepthHistory } from './gauge.js';
 import { GaugePanel } from './gauge-view.js';
 import { granularityFor, usdtGranularity, flowStepFor, premiumPerBar, cvdPerBar } from './coinbase.js';
-import { periodStart, periodLevels, updateCurrentExtremes, barsIntervalFor } from './sessions.js';
+import {
+  periodStart,
+  periodLevels,
+  updateCurrentExtremes,
+  barsIntervalFor,
+  OPEN_KEYS,
+  OPEN_DEFAULT,
+  openSetStart,
+} from './sessions.js';
 import {
   el,
   formatPrice,
@@ -682,10 +690,24 @@ export class CardView {
       return;
     }
     if (id === 'opens') {
-      // Which opens (this period's, the previous one's, both) turns them on
-      // at the current boundary, so one click is enough from 'off'.
-      if (value.startsWith('which:')) {
-        this.onPatch({ showOpens: true, opensWhich: value.slice(6) });
+      const set = Array.isArray(this.card.openSet) ? this.card.openSet : OPEN_DEFAULT;
+      // A plain click switches the layer; back on with nothing picked, it
+      // starts from the default rather than drawing nothing.
+      if (!value) {
+        if (this.card.showOpens) this.onPatch({ showOpens: false });
+        else this.onPatch({ showOpens: true, ...(set.length ? {} : { openSet: OPEN_DEFAULT.slice() }) });
+        return;
+      }
+      if (value === 'reset') {
+        this.onPatch({ showOpens: true, openSet: OPEN_DEFAULT.slice() });
+        return;
+      }
+      // A chip adds or removes one open and turns the layer on (or off, with
+      // the last one gone), so one click is enough from 'off'.
+      if (value.startsWith('o:')) {
+        const key = value.slice(2);
+        const next = set.includes(key) ? set.filter((k) => k !== key) : [...set, key];
+        this.onPatch({ showOpens: next.length > 0, openSet: OPEN_KEYS.filter((k) => next.includes(k)) });
         return;
       }
       // A boundary choice turns the opens on; 'off' keeps the boundary for the
@@ -2246,7 +2268,7 @@ export class CardView {
   /** The rail's sub-pane switches follow the card; OI exists only on perp. */
   renderRail() {
     this.toolbar.setMenuValue('opens', this.card.showOpens ? this.card.levelAnchor : 'off');
-    this.toolbar.setMenuValue('opens', `which:${this.card.opensWhich || 'current'}`, 'which');
+    this.toolbar.setMenuChecks('opens', 'o', Array.isArray(this.card.openSet) ? this.card.openSet : OPEN_DEFAULT);
     this.toolbar.setMenuValue('hilo', this.card.hilo);
     this.toolbar.setMenuValue('volume', this.card.showVolume ? 'on' : 'off');
     this.toolbar.setMenuValue('volume', `sq:${this.card.volSqueeze || '5'}`, 'sq');
@@ -2646,17 +2668,19 @@ export class CardView {
     const key = this.dataKey();
     const feed = this.feed;
     const { symbol, levelAnchor: anchor, hilo, levelPeriods, showOpens } = this.card;
-    const which = this.card.opensWhich || 'current';
+    const openSet = showOpens ? (Array.isArray(this.card.openSet) ? this.card.openSet : OPEN_DEFAULT) : [];
     const now = Date.now();
     try {
-      // 30m for the 09:30 New York open, 1h for every other boundary.
-      const bars = await feed.getRange(symbol, barsIntervalFor(anchor), periodStart('M', anchor, now, -1), now);
+      // 30m for the 09:30 New York open, 1h for every other boundary. Back to
+      // the start of last month for its highs and lows, or further for an
+      // open two months back.
+      const from = Math.min(periodStart('M', anchor, now, -1), openSetStart(openSet, anchor, now));
+      const bars = await feed.getRange(symbol, barsIntervalFor(anchor), from, now);
       if (this.destroyed || key !== this.dataKey() || seq !== this.periodLevelsSeq) return;
       this.periodLevelsData = periodLevels(bars, {
         anchor,
         periods: levelPeriods,
-        opens: showOpens && which !== 'prev',
-        prevOpens: showOpens && which !== 'current',
+        openSet,
         previous: hilo === 'prev' || hilo === 'both',
         current: hilo === 'current' || hilo === 'both',
         now,
@@ -4501,7 +4525,7 @@ export class CardView {
       const levelsChanged =
         next.showOpens !== prev.showOpens ||
         next.levelAnchor !== prev.levelAnchor ||
-        next.opensWhich !== prev.opensWhich ||
+        String(next.openSet) !== String(prev.openSet) ||
         next.hilo !== prev.hilo ||
         String(next.levelPeriods) !== String(prev.levelPeriods);
       if (levelsChanged && !identityChanged) this.loadPeriodLevels();

@@ -180,7 +180,8 @@ export class SettingsPanel {
       card.levelAnchor,
       (levelAnchor) => onPatch({ levelAnchor })
     );
-    // Which periods the opens and highs/lows are drawn for; several may be on.
+    // Which periods the highs and lows are drawn for; several may be on. The
+    // opens are picked one by one from the rail (right-click 開盤價).
     this.periodChips = new Map();
     this.periodRow = el(
       'div.sc-seg',
@@ -315,7 +316,7 @@ export class SettingsPanel {
         row(t('週期'), this.intervalSeg.root),
         row(t('圖型'), this.typeSeg.root),
         row(t('開盤價／高低點的分界'), this.anchorSeg.root),
-        row(t('開盤價／高低點的週期'), this.periodRow),
+        row(t('高低點的週期'), this.periodRow),
         row(t('卡片透明度'), this.cardOpacity.root),
         showWindowOpacity ? row(t('整體透明度'), this.windowOpacity.root) : null,
         el(

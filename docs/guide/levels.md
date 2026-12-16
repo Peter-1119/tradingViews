@@ -18,7 +18,7 @@ The toolbar icon with **three lines pointing right**. Choose when a day starts:
 | London 00:00 | London midnight | 07:00 / 08:00 |
 | **LSE open** | London 08:00 | **15:00 / 16:00** |
 
-The menu shows each in Taiwan time, tracking daylight saving. The "Show" part of the menu picks **Current**, **Previous** (yesterday's, last week's and last month's open: the same boundary one period back), or **Both**.
+The menu shows each in Taiwan time, tracking daylight saving. A click on **Opens** in the group's panel switches them on and off; **right-click** it (or click the **⋯**) for the menu. Below the boundaries, chips pick the opens one by one, any number of them: **daily** opens for today and the six days before (Today, Yday, −2 … −6), **weekly** for this week and the three before, **monthly** for this month and the two before. **Reset** goes back to today's, this week's and this month's open.
 
 Daily (teal), weekly (purple) and monthly (pink) opens are drawn as solid lines from the opening bar to the right, with labels on the price axis. Lines off screen are pinned to the top or bottom right as "↑ Monthly open 92,500 +10.3%"; only the nearest four are shown.
 
@@ -28,11 +28,11 @@ Daily (teal), weekly (purple) and monthly (pink) opens are drawn as solid lines 
 
 ## Highs and lows
 
-The toolbar icon with **two dashed lines, one above the other**: **Previous** (the previous day's, week's and month's high and low, dashed), **Current to date** (dotted, following live prices), or both. Lines start at the bar that set the high or low and use the same day boundary as the opens. The settings panel picks the boundary and which of daily, weekly and monthly to draw.
+The toolbar icon with **two dashed lines, one above the other**: **Previous** (the previous day's, week's and month's high and low, dashed), **Current to date** (dotted, following live prices), or both. Lines start at the bar that set the high or low and use the same day boundary as the opens. The settings panel picks the boundary and which of daily, weekly and monthly highs and lows to draw (the opens are picked on their own, above).
 
-**How the lines read.** Colour means period (daily teal, weekly purple, monthly pink); line style means kind (opens solid, previous opens dash-dotted, previous highs / lows dashed, current highs / lows dotted). Labels such as "Prev day high" or "Week low" sit at the start, with "NY" or "LDN" added when not on UTC. They are deliberately unlike your own levels (grey-blue dashed lines across the whole chart). Lines at the same price merge into one, such as "Daily open · Weekly open" on a Monday.
+**How the lines read.** Colour means period (daily teal, weekly purple, monthly pink); line style means kind (opens solid, earlier opens dash-dotted, previous highs / lows dashed, current highs / lows dotted). Labels such as "Prev day high", "Week low" or "Open 3 days ago" sit at the start, with "NY" or "LDN" added when not on UTC. They are deliberately unlike your own levels (grey-blue dashed lines across the whole chart). Lines at the same price merge into one, such as "Daily open · Weekly open" on a Monday.
 
-The data comes from bars whose boundaries line up with the chosen start: 30-minute bars for the NYSE open (09:30 is not on the hour) and 1-hour bars otherwise, fetched from the start of the previous month and refetched at each new day.
+The data comes from bars whose boundaries line up with the chosen start: 30-minute bars for the NYSE open (09:30 is not on the hour) and 1-hour bars otherwise, fetched from the start of the previous month (or two months back, for that month's open) and refetched at each new day.
 
 ## Volume profile
 

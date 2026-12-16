@@ -136,6 +136,50 @@ export function periodStart(period, anchor, atMs, shift = 0) {
 
 const OPEN = { D: t('日開'), W: t('週開'), M: t('月開') };
 const PREV_OPEN = { D: t('昨日開'), W: t('前週開'), M: t('前月開') };
+/** Opens further back than the previous one: "3 天前開". */
+const OLDER_OPEN = {
+  D: (n) => t('{n} 天前開', { n }),
+  W: (n) => t('{n} 週前開', { n }),
+  M: (n) => t('{n} 個月前開', { n }),
+};
+
+/**
+ * The opens that can be drawn, by how many periods back: this day and the six
+ * before it, this week and the three before, this month and the two before.
+ * A key is the period and the count back, 'D0' (today) to 'M2'. Keep in step
+ * with main/store.js.
+ */
+export const OPEN_BACK = Object.freeze({ D: 7, W: 4, M: 3 });
+export const OPEN_KEYS = Object.freeze(
+  PERIODS.flatMap((period) => Array.from({ length: OPEN_BACK[period] }, (_, back) => `${period}${back}`))
+);
+export const OPEN_DEFAULT = Object.freeze(['D0', 'W0', 'M0']);
+
+/** 'W2' -> {period: 'W', back: 2}, or null for anything not in OPEN_KEYS. */
+export function parseOpenKey(key) {
+  if (!OPEN_KEYS.includes(key)) return null;
+  return { period: key[0], back: Number(key.slice(1)) };
+}
+
+/** How far back the bars must reach for these opens: the earliest one's start. */
+export function openSetStart(openSet, anchor, now = Date.now()) {
+  let from = Infinity;
+  for (const key of openSet || []) {
+    const parsed = parseOpenKey(key);
+    if (parsed) from = Math.min(from, periodStart(parsed.period, anchor, now, -parsed.back));
+  }
+  return from;
+}
+
+function openLevel(bars, period, back, anchor, now, name) {
+  const start = periodStart(period, anchor, now, -back) / 1000;
+  const bar = bars.find((b) => b.time === start);
+  if (!bar) return null;
+  if (back === 0) return { id: `${period}-open`, period, kind: 'open', label: name(OPEN[period]), time: start, price: bar.open };
+  const label = back === 1 ? PREV_OPEN[period] : OLDER_OPEN[period](back);
+  const id = back === 1 ? `${period}-prevOpen` : `${period}-open-${back}`;
+  return { id, period, kind: 'prevOpen', label: name(label), time: start, price: bar.open };
+}
 const PREV_HIGH = { D: t('前日高'), W: t('前週高'), M: t('前月高') };
 const PREV_LOW = { D: t('前日低'), W: t('前週低'), M: t('前月低') };
 const HIGH = { D: t('本日高'), W: t('本週高'), M: t('本月高') };
@@ -145,32 +189,48 @@ const LOW = { D: t('本日低'), W: t('本週低'), M: t('本月低') };
  * Levels for the chart, from 1h bars (oldest first, times in seconds) that
  * reach back at least to the start of the previous month.
  *
+ * `openSet` (keys of OPEN_KEYS) names the opens one by one, whatever
+ * `periods` says -- periods then applies to the highs and lows only. Without
+ * it, `opens` and `prevOpens` draw this period's and the previous one's open
+ * for each of `periods`.
+ *
  * @param {{
  *   anchor: string, periods: string[], opens: boolean, prevOpens?: boolean,
- *   previous: boolean, current: boolean, now?: number,
+ *   openSet?: string[], previous: boolean, current: boolean, now?: number,
  * }} options
  * @returns {{id, period, kind, label, time, price}[]}  time = when the level was made (seconds)
  */
 export function periodLevels(
   bars,
-  { anchor = 'utc', periods = PERIODS, opens = true, prevOpens = false, previous = false, current = false, now = Date.now() } = {}
+  {
+    anchor = 'utc',
+    periods = PERIODS,
+    opens = true,
+    prevOpens = false,
+    openSet = null,
+    previous = false,
+    current = false,
+    now = Date.now(),
+  } = {}
 ) {
   const tag = (ANCHORS[anchor] || ANCHORS.utc).tag;
   const name = (text) => (tag ? `${text} ${tag}` : text);
   const out = [];
   for (const period of PERIODS) {
+    // Which opens of this period, by how many periods back.
+    const backs = Array.isArray(openSet)
+      ? OPEN_KEYS.filter((key) => key[0] === period && openSet.includes(key)).map((key) => Number(key.slice(1)))
+      : periods.includes(period)
+        ? [...(opens ? [0] : []), ...(prevOpens ? [1] : [])]
+        : [];
+    for (const back of backs) {
+      const level = openLevel(bars, period, back, anchor, now, name);
+      if (level) out.push(level);
+    }
+
     if (!periods.includes(period)) continue;
     const start = periodStart(period, anchor, now) / 1000;
     const prevStart = periodStart(period, anchor, now, -1) / 1000;
-
-    if (opens) {
-      const bar = bars.find((b) => b.time === start);
-      if (bar) out.push({ id: `${period}-open`, period, kind: 'open', label: name(OPEN[period]), time: start, price: bar.open });
-    }
-    if (prevOpens) {
-      const bar = bars.find((b) => b.time === prevStart);
-      if (bar) out.push({ id: `${period}-prevOpen`, period, kind: 'prevOpen', label: name(PREV_OPEN[period]), time: prevStart, price: bar.open });
-    }
     const extremes = (from, to) => {
       let hi = null;
       let lo = null;

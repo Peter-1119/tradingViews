@@ -393,7 +393,7 @@ async function run() {
   }
 
   if (wanted('levels')) {
-    await setCard(main, mainId, { symbol: 'BTCUSDT', market: 'perp', interval: '15m', showVolume: false, showOpens: true, opensWhich: 'both', hilo: 'prev', levelAnchor: 'utc', volumeProfile: 'session4h' }, { width: 760, height: 460 });
+    await setCard(main, mainId, { symbol: 'BTCUSDT', market: 'perp', interval: '15m', showVolume: false, showOpens: true, openSet: ['D0', 'D1', 'W0', 'W1', 'M0', 'M1'], hilo: 'prev', levelAnchor: 'utc', volumeProfile: 'session4h' }, { width: 760, height: 460 });
     await settle(main, 6000);
     await shoot(main, 'chart', 'levels');
     await setCard(main, mainId, { showOpens: false, hilo: 'off', volumeProfile: 'off' }, { width: 760, height: 460 });

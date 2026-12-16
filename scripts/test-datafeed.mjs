@@ -953,7 +953,7 @@ await test('trigger: only the levels asked for (4H at 5 and 95)', () => {
 
 /* --------------------------------------------- period boundaries & levels */
 
-const { periodStart, periodLevels, updateCurrentExtremes } = await import('../renderer/sessions.js');
+const { periodStart, periodLevels, updateCurrentExtremes, openSetStart, OPEN_KEYS } = await import('../renderer/sessions.js');
 
 console.log('');
 console.log('period boundaries');
@@ -1071,6 +1071,37 @@ await test('previous opens: yesterday, last week and last month, at the same bou
 
   const both = periodLevels(bars, { anchor: 'utc', periods: ['D'], opens: true, prevOpens: true, now });
   assert.deepEqual(both.map((l) => l.label), ['日開', '昨日開']);
+});
+
+await test('opens picked one by one: days, weeks and months back', () => {
+  // Hourly bars from 2026-08-01; price = hours since start.
+  const t0 = at('2026-08-01T00:00Z') / 1000;
+  const now = at('2026-10-07T12:30Z'); // a Wednesday
+  const bars = [];
+  for (let t = t0, i = 0; t * 1000 <= now; t += 3600, i++) {
+    bars.push({ time: t, open: i, high: i + 0.5, low: i - 0.5, close: i + 0.2 });
+  }
+  const hour = (s) => (at(s) / 1000 - t0) / 3600;
+  assert.equal(OPEN_KEYS.length, 14, '7 days, 4 weeks, 3 months');
+  const levels = periodLevels(bars, { anchor: 'utc', periods: ['D'], openSet: ['D0', 'D3', 'D6', 'W3', 'M2', 'X9'], now });
+  const by = Object.fromEntries(levels.map((l) => [l.id, l]));
+  assert.deepEqual(levels.map((l) => l.id), ['D-open', 'D-open-3', 'D-open-6', 'W-open-3', 'M-open-2'], 'periods does not limit a picked open; junk keys are ignored');
+  assert.equal(by['D-open-3'].price, hour('2026-10-04T00:00Z'));
+  assert.equal(by['D-open-3'].label, '3 天前開');
+  assert.equal(by['D-open-6'].price, hour('2026-10-01T00:00Z'));
+  assert.equal(by['W-open-3'].price, hour('2026-09-14T00:00Z'), 'three Mondays before this one');
+  assert.equal(by['W-open-3'].label, '3 週前開');
+  assert.equal(by['M-open-2'].price, hour('2026-08-01T00:00Z'));
+  assert.equal(by['M-open-2'].kind, 'prevOpen', 'drawn like an earlier open');
+  // The previous one keeps its own name and id.
+  const prev = periodLevels(bars, { anchor: 'ny', openSet: ['D1', 'W1'], now });
+  assert.deepEqual(prev.map((l) => [l.id, l.label]), [['D-prevOpen', '昨日開 紐'], ['W-prevOpen', '前週開 紐']]);
+  // An empty set draws no opens, but the highs and lows still follow periods.
+  const none = periodLevels(bars, { anchor: 'utc', periods: ['D'], openSet: [], previous: true, now });
+  assert.deepEqual(none.map((l) => l.id), ['D-prevHigh', 'D-prevLow']);
+  // How far back to fetch: the earliest pick, none for an empty set.
+  assert.equal(openSetStart(['D0', 'M2'], 'utc', now), at('2026-08-01T00:00Z'));
+  assert.equal(openSetStart([], 'utc', now), Infinity);
 });
 
 await test('a previous period not fully loaded is left out, not understated', () => {

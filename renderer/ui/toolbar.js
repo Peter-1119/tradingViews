@@ -241,19 +241,46 @@ export const TOOLS = [
     id: 'opens',
     cat: 'levels',
     label: t('開盤價'),
-    hint: t('日開 / 週開 / 月開，也可看昨日開 / 前週開 / 前月開（點一下選分界時區）'),
+    hint: t('開盤價：點一下開關，按右鍵選要畫哪幾條（最近 7 天的日開、4 週的週開、3 個月的月開，可多選）和分界時區'),
     toggle: true,
+    // A click switches the layer; a right-click opens the choices below, so
+    // turning it off and on again never costs a trip through the menu.
+    contextMenu: true,
     // Also where the day starts for the highs and lows below.
     // Labels are functions: the local time of each changes with daylight saving.
-    // A second group picks which opens; it ticks on its own, apart from the
-    // boundary above it.
+    // The chips pick the opens one by one; they tick on their own, apart from
+    // the boundary above them.
     menu: [
       { value: 'off', label: t('關閉') },
       ...['utc', 'ny', 'nyse', 'london', 'lse'].map((value) => ({ value, label: () => anchorLabel(value) })),
-      { heading: t('顯示') },
-      { value: 'which:current', group: 'which', label: t('本期開（日／週／月開）') },
-      { value: 'which:prev', group: 'which', label: t('前期開（昨日／前週／前月）') },
-      { value: 'which:both', group: 'which', label: t('兩者') },
+      { heading: t('日開（最近 7 天）') },
+      {
+        group: 'o',
+        chips: [
+          { value: 'D0', label: t('今日') },
+          { value: 'D1', label: t('昨日') },
+          ...[2, 3, 4, 5, 6].map((n) => ({ value: `D${n}`, label: t('前{n}', { n }), title: t('{n} 天前開', { n }) })),
+        ],
+      },
+      { heading: t('週開（最近 4 週）') },
+      {
+        group: 'o',
+        chips: [
+          { value: 'W0', label: t('本週') },
+          { value: 'W1', label: t('前週') },
+          ...[2, 3].map((n) => ({ value: `W${n}`, label: t('前{n}', { n }), title: t('{n} 週前開', { n }) })),
+        ],
+      },
+      { heading: t('月開（最近 3 個月）') },
+      {
+        group: 'o',
+        chips: [
+          { value: 'M0', label: t('本月') },
+          { value: 'M1', label: t('前月') },
+          { value: 'M2', label: t('前{n}', { n: 2 }), title: t('{n} 個月前開', { n: 2 }) },
+        ],
+      },
+      { value: 'reset', label: t('恢復預設（日開、週開、月開）') },
     ],
   },
   {
@@ -569,11 +596,30 @@ export class Toolbar {
         {
           type: 'button',
           title: tool.hint,
-          onclick: () => (tool.menu ? this.toggleMenu(tool.id) : this.onSelect(tool.id)),
+          // A layer whose menu is on the right button toggles on a click and
+          // stays in the panel, like a layer without options.
+          onclick: () => (tool.menu && !tool.contextMenu ? this.toggleMenu(tool.id) : this.onSelect(tool.id)),
+          oncontextmenu: tool.contextMenu
+            ? (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                this.toggleMenu(tool.id);
+              }
+            : null,
         },
         el('span.card__rail-group-icon', { html: icon(tool.id) }),
         el('span.card__rail-group-label', { text: tool.label }),
-        el('span.card__rail-group-more', { text: tool.menu ? '›' : '' })
+        el('span.card__rail-group-more', {
+          text: tool.menu ? (tool.contextMenu ? '⋯' : '›') : '',
+          title: tool.contextMenu ? t('選項（或在這一列按右鍵）') : null,
+          // The dots open the options too, for whoever does not think of the right button.
+          onclick: tool.contextMenu
+            ? (event) => {
+                event.stopPropagation();
+                this.toggleMenu(tool.id);
+              }
+            : null,
+        })
       );
       this.buttons.set(tool.id, row);
       return row;
@@ -610,10 +656,13 @@ export class Toolbar {
             'div.card__rail-menu-chips',
             {},
             option.chips.map((chip) => {
-              const value = `${option.group}:${chip}`;
+              // A plain string is its own label; {value, label, title} names it.
+              const key = typeof chip === 'string' ? chip : chip.value;
+              const value = `${option.group}:${key}`;
               const item = el('button.card__rail-menu-chip', {
                 type: 'button',
-                text: chip.replace('-', '\u2212'),
+                text: typeof chip === 'string' ? chip.replace('-', '\u2212') : chip.label,
+                title: typeof chip === 'string' ? null : chip.title,
                 onclick: () => this.onSelect(tool.id, value),
               });
               item.dataset.group = option.group;
@@ -662,6 +711,9 @@ export class Toolbar {
     // would be cut off by the card's clip.
     const chart = this.root.parentElement;
     const railTop = this.root.offsetTop;
+    // A menu taller than the chart (the opens, on a small card) scrolls
+    // rather than running off the bottom, where nothing below could be reached.
+    if (chart) menu.root.style.maxHeight = `${Math.max(80, chart.clientHeight - 8)}px`;
     const room = (chart ? chart.clientHeight : 0) - railTop - menu.root.offsetHeight - 4;
     menu.root.style.top = `${Math.max(-railTop + 4, Math.min(button.offsetTop, room))}px`;
   }
