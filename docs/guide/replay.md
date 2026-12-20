@@ -2,7 +2,7 @@
 
 # Bar replay
 
-A random stretch of real history, played one candle at a time, for practising chart reading. Open it from the **tray icon: right-click → Bar replay…**.
+A random stretch of real history, played one candle at a time, for practising chart reading. Open it with **F2** on a card, the play icon on the card's left toolbar, or the tray icon: right-click → Bar replay….
 
 ## Starting
 
@@ -27,9 +27,32 @@ Every question has a seven-character **code**. Enter it on the setup page to pla
 
 Two charts show two intervals at the same moment. The last 4h or 1d candle is shown **half-formed**, as it looked at that time; its close is not given away.
 
+## Trading
+
+The order column on the right uses a practice balance (1,000 U to begin with), separate from the paper account and the real one.
+
+1. Press **Long** or **Short**, and choose market or limit.
+2. Drag the **stop** and **target** lines to where they belong, or type the prices. The 0.5% and 1% they start at are only a starting point.
+3. Choose the most the trade may lose: 0.25%, 0.5% or 1%. The size follows from that and the distance to the stop, fees included.
+4. Write down **what proves me wrong**, then place the order.
+
+With a position open you can drag the stop and target, close half, move the stop to break-even, or close it all at any time. Playing pauses at every fill and exit.
+
+The rules are fixed, since keeping them is what is being practised:
+
+- At most 1% lost per trade. A stop is required, a target is not.
+- One position at a time, no adding.
+- A stop only moves closer, never further away.
+- After two losses of 0.5R or more on a question, no more orders on it.
+- No stepping back, revealing or changing question with a position open; closing the window closes the position at the price of that moment.
+
+**Results** shows the win rate, the average in R, the worst drawdown, each session on its own, and how closing by hand compares with leaving the plan alone. R is what a trade was ready to lose at the start. Questions seen before, and orders placed after stepping back, can be practised but are not counted.
+
+Fills are judged strictly: a 5m bar that holds both the stop and the target counts as the stop; a limit order needs the price to trade through it; the bar that fills it cannot reach the target; a gap past the stop fills at the open. Fees are 0.02% maker and 0.05% taker. Funding and slippage are not modelled.
+
 ## Limits
 
 - A question can be played 30 days forward; it has at least 60 days of history before it, usually 240.
-- It is for watching so far: no orders and no drawing in the replay yet.
+- No drawing in the replay yet.
 - No open interest, big orders, order walls or liquidations, which have no history this long.
 - The session lines do not know about holidays.

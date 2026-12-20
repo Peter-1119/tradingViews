@@ -8,7 +8,9 @@ import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { Tape, disguise, FIELDS, STEP } from '../renderer/replay/tape.js';
 import { pick, encode, decode, isOpenDay, MIN_LOOKBACK, AHEAD } from '../renderer/replay/question.js';
-import { hiddenDates, opensBetween, marketsOpen, newYorkTime } from '../renderer/replay/clock.js';
+import { Desk, sizeOf, MAX_LEVERAGE } from '../renderer/replay/desk.js';
+import { Record, summarize } from '../renderer/replay/record.js';
+import { hiddenDates, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
 
 const require = createRequire(import.meta.url);
 require.cache[require.resolve('electron')] = { exports: { app: { getPath: () => os.tmpdir() } } };
@@ -338,6 +340,160 @@ await t('clock: opens and market hours follow daylight saving and skip the weeke
   assert.equal(marketsOpen(utc(2024, 6, 1, 14)).length, 2, 'London and New York overlap');
   assert.equal(marketsOpen(utc(2024, 6, 6, 14)).length, 0);
   assert.equal(newYorkTime(utc(2024, 6, 1, 13, 30)), '09:30');
+  assert.deepEqual([14, 9, 2, 21].map((h) => sessionAt(utc(2024, 6, 1, h))), ['newyork', 'london', 'asia', '']);
+});
+
+/* ------------------------------------------------------------ the desk */
+
+const flatBar = (i, open, high = open, low = open) => ({ time: T0 + i * 300, open, high, low, close: open });
+const long = { side: 1, type: 'market', stop: 99, take: 103, risk: 0.01, reason: 'x' };
+const short = { side: -1, type: 'market', stop: 101, take: 97, risk: 0.01, reason: 'x' };
+const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} is not ${b}`);
+
+await t('desk: a stop costs exactly the planned 1%, fees included, long and short', () => {
+  for (const [plan, hit] of [[long, flatBar(1, 100, 100, 98.5)], [short, flatBar(1, 100, 101.5, 100)]]) {
+    const desk = new Desk(1000);
+    assert.equal(desk.place(plan, 100, T0), null);
+    const { trade } = desk.onBar(hit);
+    assert.equal(trade.why, 'sl');
+    near(trade.net, -10);
+    near(trade.r, -1);
+    near(desk.equity, 990);
+  }
+});
+
+await t('desk: a risk above 1% is cut to it, and a very close stop is capped at 20x', () => {
+  near(sizeOf({ ...long, risk: 0.5 }, 100, 1000).loss, 10);
+  const s = sizeOf({ ...long, stop: 99.999, risk: 0.01 }, 100, 1000);
+  assert.equal(s.capped, false, 'fees alone keep it under');
+  assert.ok(s.leverage <= MAX_LEVERAGE);
+});
+
+await t('desk: the same fills through the paper account give the same money', () => {
+  const engine = require('../main/trading/paper-engine.js');
+  for (const plan of [long, short]) {
+    const desk = new Desk(1000);
+    const acct = engine.newAccount(1000);
+    const [enter, leave] = plan.side > 0 ? ['BUY', 'SELL'] : ['SELL', 'BUY'];
+    desk.place(plan, 100, T0);
+    const qty = desk.position.size;
+    engine.applyFill(acct, { symbol: 'X', side: enter, qty, price: 100 });
+    const half = 100 + plan.side * 1.2;
+    desk.close(half, T0 + 300, { fraction: 0.5 });
+    engine.applyFill(acct, { symbol: 'X', side: leave, qty: qty / 2, price: half });
+    const { trade } = desk.onBar(flatBar(2, half, 104, 96.5 + (plan.side > 0 ? 3 : 0)));
+    assert.equal(trade.why, plan.side > 0 ? 'tp' : 'sl');
+    engine.applyFill(acct, { symbol: 'X', side: leave, qty: qty / 2, price: plan.side > 0 ? 103 : 101 });
+    near(desk.equity, acct.wallet, 1e-5);
+    near(trade.fees, acct.history[0].fees, 1e-5);
+  }
+});
+
+await t('desk: every doubt inside a bar goes against the trader', () => {
+  const both = new Desk(1000);
+  both.place(long, 100, T0);
+  assert.equal(both.onBar(flatBar(1, 100, 104, 98)).trade.why, 'sl', 'stop and target in one bar');
+  const gap = new Desk(1000);
+  gap.place(long, 100, T0);
+  assert.equal(gap.onBar(flatBar(1, 97, 98, 96)).trade.exit, 97, 'a gap fills at the open');
+  const limit = { ...long, type: 'limit', limit: 99.5, stop: 98.5 };
+  const touch = new Desk(1000);
+  touch.place(limit, 100, T0);
+  assert.equal(touch.onBar(flatBar(1, 100, 100, 99.5)).filled, false, 'a touch is not a fill');
+  const r = touch.onBar(flatBar(2, 100, 104, 99));
+  assert.equal(r.filled, true);
+  assert.equal(r.trade, null, 'the high may have come before the fill');
+  assert.equal(touch.position.entry, 99.5);
+  const through = new Desk(1000);
+  through.place(limit, 100, T0);
+  const worst = through.onBar(flatBar(1, 100, 100, 98)).trade;
+  assert.equal(worst.why, 'sl');
+  near(worst.r, -1);
+});
+
+await t('desk: what is refused -- no stop, wrong side, no reason, adding, widening', () => {
+  const desk = new Desk(1000);
+  for (const bad of [{ stop: 0 }, { stop: 100.5 }, { take: 99.5 }, { reason: '  ' }, { type: 'limit', limit: 101 }]) {
+    assert.ok(desk.place({ ...long, ...bad }, 100, T0), JSON.stringify(bad));
+    assert.ok(desk.flat);
+  }
+  assert.equal(desk.place({ ...long, take: null }, 100, T0), null, 'a target is optional');
+  assert.ok(desk.place(long, 100, T0), 'no adding');
+  assert.ok(desk.amend({ stop: 98.5 }, 100), 'no widening');
+  assert.ok(desk.amend({ stop: 100.5 }, 100), 'not past the price');
+  assert.equal(desk.position.stop, 99);
+  assert.equal(desk.amend({ stop: 99.5, take: 105 }, 100), null);
+  assert.equal(desk.position.stop, 99.5);
+});
+
+await t('desk: two losses lock the question; a small scratch does not count', () => {
+  const desk = new Desk(1000);
+  desk.place(long, 100, T0);
+  desk.close(100, T0);
+  assert.equal(desk.losses, 0);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(desk.place(long, 100, T0), null);
+    desk.onBar(flatBar(1, 100, 100, 98));
+  }
+  assert.ok(desk.locked);
+  assert.ok(desk.place(long, 100, T0));
+});
+
+await t('desk: an early close is followed to where the plan would have ended', () => {
+  const desk = new Desk(1000);
+  desk.place(long, 100, T0);
+  desk.amend({ stop: 100.2 }, 101);
+  const early = desk.close(101, T0 + 300);
+  assert.equal(early.planR, null);
+  assert.deepEqual(desk.onBar(flatBar(1, 101, 102, 100)).settled, []);
+  assert.deepEqual(desk.onBar(flatBar(2, 102, 103.5, 101)).settled, [early]);
+  const kept = new Desk(1000);
+  kept.place(long, 100, T0);
+  near(early.planR, kept.onBar(flatBar(1, 101, 103.5, 100)).trade.r);
+});
+
+await t('desk: practice leaves the balance alone', () => {
+  const desk = new Desk(1000);
+  desk.place({ ...long, practice: true }, 100, T0);
+  assert.equal(desk.onBar(flatBar(1, 100, 100, 98)).trade.practice, true);
+  assert.equal(desk.equity, 1000);
+});
+
+await t('tape: stepping hands over each bar, can stop there, and holds its ground', () => {
+  const tape = new Tape(packed(T0, SPAN), START);
+  const seen = [];
+  assert.equal(tape.step(3600, (b) => seen.push(b.time) === 3), 3);
+  assert.deepEqual(seen, [START, START + 300, START + 600]);
+  assert.equal(tape.now, START + 900);
+  tape.hold();
+  assert.equal(tape.back(3600), 0);
+  tape.step();
+  tape.back();
+  assert.equal(tape.peeked, true);
+  tape.step();
+  assert.equal(tape.peeked, false);
+});
+
+await t('record: kept between sessions, replays recognised, figures right', () => {
+  const box = new Map();
+  const storage = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  const a = new Record(storage);
+  assert.equal(a.play('AAAAAAA'), false);
+  for (const [net, r, session, planR] of [[20, 2, 'newyork', null], [-10, -1, 'newyork', null], [5, 0.5, 'asia', 2]]) a.add({ net, r, session, planR });
+  const b = new Record(storage);
+  assert.equal(b.play('AAAAAAA'), true);
+  assert.equal(b.equity, 1015);
+  const s = summarize(b.trades, b.data.capital);
+  near(s.totalR, 1.5);
+  near(s.profitFactor, 2.5);
+  near(s.drawdown, 10 / 1020);
+  assert.deepEqual(s.early, { count: 1, r: 0.5, planR: 2 });
+  assert.deepEqual(s.sessions.newyork, { count: 2, wins: 1, r: 1 });
+  b.reset(500);
+  assert.equal(new Record(storage).equity, 500);
+  assert.equal(new Record(storage).play('AAAAAAA'), true, 'a reset does not make a seen question new');
+  box.set('replay-record', '{broken');
+  assert.equal(new Record(storage).trades.length, 0);
 });
 
 fs.rmSync(DIR, { recursive: true, force: true });

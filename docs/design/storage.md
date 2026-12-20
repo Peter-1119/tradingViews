@@ -38,6 +38,8 @@ When you scroll back near the edge of the loaded bars, older ones are fetched in
 
 The replay's years of 5m bars go into the same cache (`bars2/_perp/{SYMBOL}/5m/`), about 47 MB a symbol since 2019. Whole months come from Binance's archive (`data.binance.vision`), the listing month and the current one from the REST API. `_complete.json` beside the chunks records which months are whole, since a hole in the cache alone could be missing data or an exchange outage. Longer intervals are not stored: `renderer/replay/tape.js` folds them from the 5m bars up to the replay's cursor, which is also what keeps the future out of the chart. `readRaw` in `bar-store.js` hands such spans over as one packed array, and reads open only the chunks in range.
 
+The practice trades and the list of questions already played are in the replay window's `localStorage` (`replay-record`), apart from the paper account.
+
 ## Open interest
 
 Binance has no OI WebSocket: only REST snapshots (updated every 2–5 seconds) and a history at 5-minute resolution at best, 30 days deep. The 1-minute OI on CoinGlass is recorded continuously by them; the app does the same and keeps two series in the bar cache's format and layout:

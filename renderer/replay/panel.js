@@ -7,6 +7,7 @@
 import { el } from '../util.js';
 import { CardChart } from '../chart.js';
 import { OpensPrimitive } from './opens-primitive.js';
+import { OrderLines } from './order-lines.js';
 
 export const INTERVALS = Object.freeze({ '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 });
 
@@ -15,12 +16,14 @@ const SHOWN = 4000;
 const HELD = 14000;
 
 export class Panel {
-  /** @param {{interval: string, upDownColor: string, timezone: string, onInterval: (interval: string) => void, onFocus: () => void}} options */
-  constructor({ interval, upDownColor, timezone, onInterval, onFocus }) {
+  /** @param {{interval: string, upDownColor: string, timezone: string, onInterval: (interval: string) => void,
+   *          onFocus: () => void, onDrag: (id: string, price: number, done: boolean) => void}} options */
+  constructor({ interval, upDownColor, timezone, onInterval, onFocus, onDrag }) {
     this.interval = INTERVALS[interval] ? interval : '5m';
     this.upDownColor = upDownColor;
     this.timezone = timezone;
     this.onInterval = onInterval;
+    this.onDrag = onDrag;
     this.chart = null;
     this.tape = null;
     /** The tape's cursor as of the last draw. */
@@ -46,6 +49,7 @@ export class Panel {
     if (formatters) this.chart.formatters = formatters;
     this.opens = new OpensPrimitive(this.chart);
     this.chart.priceSeries.attachPrimitive(this.opens);
+    this.orders = new OrderLines(this.box, this.chart, this.onDrag);
     this.setLayers(layers);
     this.redraw();
     this.chart.resetView();
@@ -108,7 +112,10 @@ export class Panel {
   }
 
   close() {
-    if (this.chart) this.chart.destroy();
+    if (this.chart) {
+      this.orders.destroy();
+      this.chart.destroy();
+    }
     this.chart = null;
   }
 

@@ -70,6 +70,13 @@ export function marketsOpen(sec) {
   }).map((m) => m.name);
 }
 
+/** Whose hours these are, the last market to open first: 'newyork', 'london', 'asia' or ''. */
+export function sessionAt(sec) {
+  const open = marketsOpen(sec);
+  const market = MARKETS.findLast((m) => open.includes(m.name));
+  return market ? market.id : '';
+}
+
 /** "08:35" on New York's clock: the one the US data and the US open run on. */
 export function newYorkTime(sec) {
   return hm(wall(sec, 'America/New_York').minute);

@@ -7,6 +7,7 @@
   --line: rgba(148, 163, 184, 0.14);
   --ink: #e6edf6;
   --ink-dim: rgba(203, 213, 225, 0.62);
+  --up: #22c37a;
   --down: #ed5465;
   --accent: #4f8ff7;
 }
@@ -46,6 +47,10 @@ input {
 
 .is-down {
   color: var(--down);
+}
+
+.is-up {
+  color: var(--up);
 }
 
 .rp-gap {
@@ -202,12 +207,20 @@ input {
   font-variant-numeric: tabular-nums;
 }
 
-.rp-charts {
+.rp-main {
   display: flex;
   flex: 1;
   gap: 8px;
   min-height: 0;
   padding: 0 12px;
+}
+
+.rp-charts {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
 }
 
 .rp-panel {
@@ -253,6 +266,190 @@ input {
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+/* ---- trading ---- */
+
+.rp-chart.is-grab,
+.rp-chart.is-grab * {
+  cursor: ns-resize !important;
+}
+
+.rp-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rp-line {
+  position: absolute;
+  top: -9px;
+  left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--c);
+  color: #0b0f17;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.rp-ticket {
+  flex: none;
+  width: 236px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  overflow-y: auto;
+}
+
+.rp-ticket p {
+  margin: 4px 0;
+  line-height: 1.5;
+}
+
+.rp-ticket__rows {
+  margin: 6px 0;
+}
+
+.rp-ticket__rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-pair {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.rp-pair .rp-btn {
+  flex: 1;
+}
+
+.rp-long.is-active {
+  border-color: var(--up);
+  color: var(--up);
+}
+
+.rp-short.is-active {
+  border-color: var(--down);
+  color: var(--down);
+}
+
+.rp-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.rp-field .rp-input {
+  width: 100px;
+}
+
+.rp-field--tall {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.rp-field--tall .rp-input {
+  width: 100%;
+}
+
+.rp-report {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  padding: 24px;
+  background: rgba(5, 8, 13, 0.7);
+  overflow: auto;
+}
+
+.rp-report__card {
+  width: min(880px, 100%);
+  margin: auto;
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.rp-report__head {
+  display: flex;
+  align-items: center;
+}
+
+.rp-report h1 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.rp-report h2 {
+  margin: 18px 0 6px;
+  font-size: 13px;
+}
+
+.rp-report p {
+  margin: 6px 0;
+  line-height: 1.6;
+}
+
+.rp-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.rp-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.rp-tile b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-table th,
+.rp-table td {
+  padding: 5px 8px;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.rp-table th {
+  color: var(--ink-dim);
+  font-weight: 500;
+}
+
+.rp-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8fb8ff;
+  cursor: pointer;
 }
 
 @media (max-width: 860px) {

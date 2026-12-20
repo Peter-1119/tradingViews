@@ -18,6 +18,7 @@ export class Tape {
   #data;
   #count;
   #cursor;
+  #furthest;
 
   /**
    * @param {Float64Array} data   5m records, ascending
@@ -29,6 +30,9 @@ export class Tape {
     this.#count = Math.floor(data.length / FIELDS);
     this.first = Math.max(0, this.#at(startSec) - 1);
     this.#cursor = cursor === undefined ? this.first : Math.max(this.first, Math.min(this.#count - 1, cursor));
+    this.#furthest = this.#cursor;
+    /** Where going back stops: the start, or the last trade (see hold). */
+    this.floor = this.first;
   }
 
   /** Index of the first bar at or after `sec`. */
@@ -60,6 +64,16 @@ export class Tape {
     return this.#cursor >= this.#count - 1;
   }
 
+  /** Has a bar after the cursor already been shown? */
+  get peeked() {
+    return this.#cursor < this.#furthest;
+  }
+
+  /** No going back past this moment: something was decided here. */
+  hold() {
+    this.floor = this.#cursor;
+  }
+
   /** 5m bars played since the start. */
   get played() {
     return this.#cursor - this.first;
@@ -68,26 +82,34 @@ export class Tape {
   /**
    * Forward to the close of the current `sec` candle, or of the next one when
    * this one is already complete. Returns the 5m bars moved.
+   * @param {(bar: object) => boolean} [each] called with every 5m bar passed, in
+   *        order; returning true stops there
    */
-  step(sec = STEP) {
+  step(sec = STEP, each = null) {
     const before = this.#cursor;
     const close = (Math.floor(this.now / sec) + 1) * sec;
     // The last bar that has closed by then; at least one, across a gap in the data.
-    const target = Math.max(before + 1, this.#at(close) - 1);
-    this.#cursor = Math.min(this.#count - 1, target);
+    const target = Math.min(this.#count - 1, Math.max(before + 1, this.#at(close) - 1));
+    if (!each) this.#cursor = target;
+    while (this.#cursor < target) {
+      this.#cursor += 1;
+      if (each(this.#fold(STEP, this.#cursor)[0])) break;
+    }
+    this.#furthest = Math.max(this.#furthest, this.#cursor);
     return this.#cursor - before;
   }
 
-  /** Back one `sec` candle, never before the start. */
+  /** Back one `sec` candle, never before the floor. */
   back(sec = STEP) {
     const before = this.#cursor;
     const close = (Math.ceil(this.now / sec) - 1) * sec;
-    this.#cursor = Math.max(this.first, Math.min(before - 1, this.#at(close) - 1));
+    this.#cursor = Math.max(this.floor, Math.min(before - 1, this.#at(close) - 1));
     return before - this.#cursor;
   }
 
+  /** Back as far as going back goes. */
   restart() {
-    this.#cursor = this.first;
+    this.#cursor = this.floor;
   }
 
   /** The newest `limit` candles of `sec` seconds as of the cursor; the last may be forming. */

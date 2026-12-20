@@ -49,6 +49,8 @@ const ICONS = {
   // An eye with a slash: hide the drawings (lit while they are hidden).
   drawings: '<path d="M1.5 7s2-3.8 5.5-3.8S12.5 7 12.5 7 10.5 10.8 7 10.8 1.5 7 1.5 7z"/>'
     + '<circle cx="7" cy="7" r="1.6"/><path d="M2.5 12l9-10"/>',
+  // Back to the start, then play: the bar replay.
+  replay: '<path d="M2 2.5v9"/><path d="M5 2.8l7 4.2-7 4.2z"/>',
   vp: '<path d="M12.5 2.5h-5"/><path d="M12.5 5h-9"/><path d="M12.5 7.5h-11"/><path d="M12.5 10h-7"/><path d="M12.5 12.5h-4"/>',
   htf: '<rect x="1.5" y="4" width="4.5" height="6" rx="1"/><path d="M3.75 1.5v2.5M3.75 10v2.5"/>'
     + '<rect x="8" y="5.5" width="4.5" height="5" rx="1"/><path d="M10.25 3v2.5M10.25 10.5v2"/>',
@@ -223,6 +225,7 @@ export const TOOLS = [
       { value: 'import:replace', label: t('載入（覆蓋）：刪除原本的線，只留檔案裡的') },
     ],
   },
+  { id: 'replay', label: t('K 棒復盤'), hint: t('K 棒復盤（F2）：隨機抽一段歷史，一根一根往前走，可以練習下單') },
   {
     id: 'htf',
     cat: 'levels',

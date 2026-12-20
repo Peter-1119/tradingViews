@@ -1,18 +1,22 @@
 /**
  * The replay window: the setup page, and the player around one or two charts.
  *
- * The parts stay apart so that trading on the replay can be added beside them:
  * tape.js holds the data and the cursor, question.js picks the stretch,
- * clock.js words the time, panel.js draws.
+ * clock.js words the time and panel.js draws; desk.js has the trading rules and
+ * the open trade, record.js the results, ticket.js and report.js show them.
  */
 
 import { el } from '../util.js';
 import { t } from '../i18n.js';
 import { Tape, disguise, STEP } from './tape.js';
 import { pick, encode, decode, LOOKBACK, AHEAD } from './question.js';
-import { hiddenDates, realDate, marketsOpen, newYorkTime } from './clock.js';
+import { hiddenDates, realDate, marketsOpen, newYorkTime, sessionAt } from './clock.js';
 import { Panel, INTERVALS } from './panel.js';
 import { Setup } from './setup.js';
+import { Desk, RISKS } from './desk.js';
+import { Record } from './record.js';
+import { Ticket, inR, money } from './ticket.js';
+import { Report } from './report.js';
 
 const DAY = 86400;
 /** Candles a second while playing. */
@@ -24,6 +28,8 @@ const DEFAULTS = {
   intervals: ['5m', '1h'],
   two: true,
   speed: 1,
+  risk: RISKS[1],
+  ticket: true,
   layers: { volume: true, rsi: false, macd: false, boll: false, opens: true },
 };
 const LAYERS = [
@@ -47,14 +53,50 @@ class Replay {
   constructor(root, prefs) {
     this.prefs = prefs;
     this.settings = loadSettings();
-    /** {symbol, start, code, raw, revealed} */
+    /** {symbol, start, code, raw, revealed, seen, trades}; `seen`: played before. */
     this.question = null;
     this.tape = null;
     this.timer = null;
     /** The panel the keys act on. */
     this.active = 0;
 
-    this.setup = new Setup({ settings: this.settings, onChange: () => this.save(), onStart: (code) => this.start(code) });
+    this.record = new Record(localStorage);
+    this.desk = null;
+    this.ticket = new Ticket({
+      settings: this.settings,
+      onChange: () => this.refresh(),
+      onRisk: () => {
+        this.save();
+        this.refresh();
+      },
+      onPlace: () => this.place(),
+      onCancel: () => {
+        this.desk.cancel();
+        this.refresh();
+      },
+      onClose: (fraction) => this.closeTrade(fraction),
+      onAmend: (patch) => this.amend(patch),
+    });
+    this.report = new Report({
+      record: this.record,
+      onReplay: (code) => {
+        this.report.close();
+        this.start(code);
+      },
+      onReset: (capital) => {
+        this.record.reset(capital);
+        if (!this.desk) return;
+        this.desk.equity = capital;
+        this.refresh();
+      },
+    });
+
+    this.setup = new Setup({
+      settings: this.settings,
+      onChange: () => this.save(),
+      onStart: (code) => this.start(code),
+      onReport: () => this.report.show(),
+    });
     this.titleEl = el('span.rp-title');
     this.clockEl = el('span.rp-clock');
     this.playedEl = el('span.rp-dim');
@@ -62,6 +104,11 @@ class Replay {
     this.playBtn = button('▶', t('播放／暫停（空白鍵）'), () => this.toggle(), '.rp-btn--primary');
     this.revealBtn = button(t('揭曉'), t('顯示幣種、日期和真實價格'), () => this.reveal());
     this.twoBtn = button(t('雙圖'), t('同時看兩個週期'), () => this.setTwo(!this.settings.two));
+    this.ticketBtn = button(t('下單'), t('顯示或收起下單欄'), () => {
+      this.settings.ticket = !this.settings.ticket;
+      this.save();
+      this.refresh();
+    });
     this.speedEl = el('select.rp-input', { title: t('播放速度') }, SPEEDS.map((s) => el('option', { value: s, text: t('每秒 {n} 根', { n: s }) })));
     this.speedEl.value = this.settings.speed;
     this.speedEl.addEventListener('change', () => {
@@ -83,8 +130,8 @@ class Replay {
     this.player = el(
       'div.rp-player',
       {},
-      el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.layerBtns, this.twoBtn),
-      this.charts,
+      el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.layerBtns, this.twoBtn, this.ticketBtn),
+      el('div.rp-main', {}, this.charts, this.ticket.root),
       el(
         'footer.rp-foot',
         {},
@@ -95,14 +142,27 @@ class Replay {
         this.speedEl,
         this.playedEl,
         el('span.rp-gap'),
+        button(t('成績'), t('練習成績和交易紀錄'), () => {
+          this.pause();
+          this.report.show();
+        }),
         this.revealBtn,
         button(t('下一題'), t('同樣的條件再抽一題（N）'), () => this.start('')),
         button(t('設定'), t('回到選題頁'), () => this.showSetup())
       )
     );
-    root.append(this.setup.root, this.player);
+    root.append(this.setup.root, this.player, this.report.root);
     this.panels = [];
     window.addEventListener('keydown', (e) => this.onKey(e));
+    // So that Space plays rather than pressing the last button again.
+    root.addEventListener('click', (e) => {
+      const pressed = e.target.closest('button');
+      if (pressed) pressed.blur();
+    });
+    // Closing the window is no way out of a losing trade: it is settled where it stands.
+    window.addEventListener('pagehide', () => {
+      if (this.desk) this.settle(this.desk.close(this.tape.price, this.tape.now));
+    });
     this.showSetup();
   }
 
@@ -111,6 +171,7 @@ class Replay {
   }
 
   async showSetup() {
+    if (this.busy()) return;
     this.pause();
     this.player.hidden = true;
     this.setup.root.hidden = false;
@@ -122,6 +183,7 @@ class Replay {
 
   /** Start the question `code` names, or a random one for ''. */
   async start(code) {
+    if (this.busy()) return false;
     this.pause();
     const symbols = this.setup.sources.map((s) => s.symbol);
     const question = code ? decode(code, symbols) : pick(this.setup.chosen(), { start: this.settings.start });
@@ -139,7 +201,10 @@ class Replay {
     const to = Math.min(source.range.to, question.start + AHEAD);
     const raw = await window.stockcard.replay.bars(question.symbol, Math.max(from, source.range.from), to);
     if (!raw.length) return fail(t('讀不到這一題的資料'));
-    this.question = { ...question, code: encode(question, symbols), raw, revealed: false };
+    const name = encode(question, symbols);
+    this.question = { ...question, code: name, raw, revealed: false, seen: this.record.play(name), trades: [] };
+    this.desk = new Desk(this.record.equity);
+    this.ticket.load(this.desk, [...new Set(this.record.trades.slice(-60).map((x) => x.reason))].slice(-12));
     this.tape = new Tape(this.settings.hidePrice ? disguise(raw, question.start) : raw, question.start);
     this.setup.root.hidden = true;
     this.player.hidden = false;
@@ -150,12 +215,89 @@ class Replay {
 
   reveal() {
     const q = this.question;
-    if (!q || q.revealed) return;
+    if (!q || q.revealed || this.busy()) return;
     this.pause();
+    // What is left on the desk is in the disguised prices.
+    this.desk.cancel();
+    this.desk.ghosts = [];
+    this.ticket.draft = null;
     q.revealed = true;
     this.tape = new Tape(q.raw, q.start, this.tape.cursor);
     this.buildPanels();
     this.refresh();
+  }
+
+  /* ------------------------------------------------------------ trading */
+
+  /** True, and says so, while a trade is open: it has to be finished first. */
+  busy() {
+    if (!this.desk || !this.desk.position) return false;
+    this.pause();
+    this.settings.ticket = true;
+    this.refresh();
+    this.ticket.say(t('還有部位，先平倉'));
+    return true;
+  }
+
+  place() {
+    const { tape } = this;
+    const practice = this.question.seen || tape.peeked;
+    const error = this.desk.place({ ...this.ticket.planned, practice, session: sessionAt(tape.now) }, tape.price, tape.now);
+    if (!error) {
+      tape.hold();
+      this.ticket.draft = null;
+    }
+    this.refresh();
+    this.ticket.say(error);
+  }
+
+  amend(patch) {
+    const error = this.desk.amend(patch, this.tape.price);
+    this.refresh();
+    this.ticket.say(error);
+  }
+
+  closeTrade(fraction) {
+    this.pause();
+    this.settle(this.desk.close(this.tape.price, this.tape.now, { fraction }));
+    this.refresh();
+  }
+
+  /** Keep a finished trade. */
+  settle(trade) {
+    if (!trade) return;
+    trade.code = this.question.code;
+    this.question.trades.push(trade);
+    if (!trade.practice) this.record.add(trade);
+    this.ticket.say(t('出場：{r}（{u} U）', { r: inR(trade.r), u: money(trade.net) }));
+  }
+
+  /** One 5m bar for the desk. True when something happened that wants a look. */
+  onBar(bar) {
+    const waiting = !this.desk.flat;
+    const { filled, trade, settled } = this.desk.onBar(bar);
+    // With anything on the desk, time only runs forward.
+    if (waiting) this.tape.hold();
+    if (settled.length) this.record.save();
+    if (filled) this.ticket.say(t('限價單成交了'));
+    this.settle(trade);
+    return filled || !!trade;
+  }
+
+  onDrag(id, price, done) {
+    // A draft follows the mouse; a live stop or target moves once, where it is dropped.
+    if (done || this.desk.flat) this.ticket.set(id, price);
+    else this.drawOrders({ id, price });
+  }
+
+  drawOrders(moved = null) {
+    const { question: q, tape } = this;
+    const lines = q.revealed ? [] : this.ticket.lines(tape.price);
+    const shown = moved ? lines.map((x) => (x.id === moved.id ? { ...x, price: moved.price } : x)) : lines;
+    for (const p of this.panels) {
+      p.orders.set(shown);
+      p.orders.mark(q.trades, this.desk.position, p.seconds, tape.now);
+    }
   }
 
   /* ------------------------------------------------------------- charts */
@@ -172,8 +314,10 @@ class Replay {
           this.settings.intervals[i] = interval;
           this.focus(i);
           this.save();
+          this.drawOrders();
         },
         onFocus: () => this.focus(i),
+        onDrag: (id, price, done) => this.onDrag(id, price, done),
       });
       this.charts.append(panel.root);
       return panel;
@@ -199,6 +343,7 @@ class Replay {
     this.settings.two = two;
     this.save();
     this.buildPanels();
+    this.refresh();
   }
 
   applyLayers() {
@@ -215,8 +360,16 @@ class Replay {
   /** One candle of the focused chart's interval, or of `sec`. */
   move(direction, sec = this.panels[this.active].seconds) {
     if (!this.tape) return;
-    if (direction > 0) this.tape.step(sec);
-    else {
+    this.ticket.say('');
+    if (direction > 0) {
+      let event = false;
+      this.tape.step(sec, (bar) => (event = this.onBar(bar)));
+      if (event) this.pause();
+      if (this.tape.ended) {
+        this.desk.cancel();
+        this.settle(this.desk.close(this.tape.price, this.tape.now, { why: 'end' }));
+      }
+    } else {
       this.pause();
       this.tape.back(sec);
     }
@@ -264,9 +417,21 @@ class Replay {
     const hours = (tape.played * STEP) / 3600;
     this.playedEl.textContent = tape.ended ? t('這一題播完了') : t('已走 {hours} 小時', { hours: hours.toFixed(1) });
     this.revealBtn.disabled = q.revealed;
+    this.ticketBtn.classList.toggle('is-active', this.settings.ticket);
+    this.ticket.root.hidden = !this.settings.ticket;
+    let note = '';
+    if (q.revealed) note = t('已經揭曉，不能再下單');
+    else if (q.seen) note = t('這一題看過了，不列入成績');
+    else if (tape.peeked) note = t('後面的 K 棒已經看過，現在下的單不列入成績');
+    this.ticket.render({ last: tape.price, off: q.revealed || tape.ended, note });
+    this.drawOrders();
   }
 
   onKey(e) {
+    if (this.report.open) {
+      if (e.code === 'Escape') this.report.close();
+      return;
+    }
     if (this.player.hidden || e.ctrlKey || e.metaKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
     const ids = Object.keys(INTERVALS);
     const digit = /^Digit([1-9])$/.exec(e.code);

@@ -19,10 +19,10 @@ const month = (sec) => new Date(sec * 1000).toISOString().slice(0, 7).replace('-
 
 export class Setup {
   /**
-   * @param {{settings: object, onStart: (code: string) => void, onChange: () => void}} options
+   * @param {{settings: object, onStart: (code: string) => void, onChange: () => void, onReport: () => void}} options
    *        `settings` is edited in place: {symbols, start, hidePrice}
    */
-  constructor({ settings, onStart, onChange }) {
+  constructor({ settings, onStart, onChange, onReport }) {
     this.settings = settings;
     this.onChange = onChange;
     /** @type {{symbol: string, range: {from: number, to: number}|null, downloading: boolean}[]} */
@@ -64,7 +64,7 @@ export class Setup {
         el('h2', { text: t('從哪個時間開始') }),
         start,
         el('label.rp-check', {}, hide, t('把價格換算成從 1000 開始（避免看價格認出行情）')),
-        el('div.rp-setup__go', {}, this.startBtn, el('span.rp-dim', { text: t('或輸入題號重練：') }), this.code, el('button.rp-btn', { type: 'button', text: t('開始'), onclick: () => onStart(this.code.value) })),
+        el('div.rp-setup__go', {}, this.startBtn, el('span.rp-dim', { text: t('或輸入題號重練：') }), this.code, el('button.rp-btn', { type: 'button', text: t('開始'), onclick: () => onStart(this.code.value) }), el('span.rp-gap'), el('button.rp-btn', { type: 'button', text: t('成績'), onclick: onReport })),
         this.note
       )
     );

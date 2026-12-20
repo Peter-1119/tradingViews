@@ -77,7 +77,8 @@ renderer/
   cardview.js           卡片元件，兩種模式共用
   chart.js              Lightweight Charts v5 封裝
   replay/, replay.*     K 棒復盤：tape.js（資料與游標）、question.js（抽題、題號）、
-                        clock.js（隱藏日期、開盤時段）、panel.js、setup.js、replay.js
+                        clock.js（隱藏日期、開盤時段）、panel.js、setup.js、replay.js；
+                        desk.js（交易規則與成交）、record.js（成績）、ticket.js、report.js
   guide.*, journal.*    快捷鍵與提示視窗（F1）、模擬交易紀錄視窗
   i18n.js, i18n/en.json t()：中文鍵 -> 英文
   datafeed/

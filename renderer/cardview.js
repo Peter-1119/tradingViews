@@ -809,6 +809,10 @@ export class CardView {
       else this.onPatch({ showLS: value === 'on' });
       return;
     }
+    if (id === 'replay') {
+      window.stockcard.replay.open();
+      return;
+    }
     if (id === 'drawings') {
       this.setDrawingsHidden(!this.card.hideDrawings);
       return;
@@ -2891,6 +2895,11 @@ export class CardView {
       if (event.key === 'F1' && lastActive === this) {
         event.preventDefault();
         window.stockcard.openGuide();
+        return;
+      }
+      if (event.key === 'F2' && lastActive === this) {
+        event.preventDefault();
+        window.stockcard.replay.open();
         return;
       }
       if (lastActive !== this || !event.altKey || event.ctrlKey || event.metaKey) return;
