@@ -1,6 +1,6 @@
 /**
- * What is drawn on a question: horizontal levels, trend lines and boxes, one
- * list shown on every chart. They belong to the question and go with it; the
+ * What is drawn on a question: horizontal levels, trend lines, boxes and
+ * Fibonacci retracements, one list shown on every chart. They belong to the question and go with it; the
  * cards' own drawings are another store and are not touched.
  *
  * A drawing is {id, kind, color, a, b}, its anchors {time, price} as the cards
@@ -17,7 +17,7 @@ export class Drawings {
     this.list = [];
     this.past = [];
     this.seq = 0;
-    /** 'cursor' | 'level' | 'trend' | 'rect' */
+    /** 'cursor' | 'level' | 'trend' | 'rect' | 'fib' */
     this.tool = 'cursor';
     /** The one being drawn or moved, shown in place of its stored self. */
     this.draft = null;

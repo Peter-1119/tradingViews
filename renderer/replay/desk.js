@@ -1,11 +1,7 @@
 /**
- * Trading on a replay: one position at a time, always with a stop, sized from
- * what it may lose. Pure bookkeeping -- no DOM, no clock, no storage.
- *
- * The rules are the point of practising, so they live here and not in the
- * form: at most 1% of the account per trade, no adding to a position, a stop
- * that only ever moves closer, and no more trades on a question after two
- * losses of half the planned risk or more.
+ * Trading on a replay: one position at a time, of whatever size is asked for,
+ * always with a stop, which only ever moves closer. Pure bookkeeping -- no DOM,
+ * no clock, no storage.
  *
  * A 5m bar does not say in which order its high and low came. Every doubt is
  * settled against the trader: the stop before the target when a bar holds
@@ -18,39 +14,26 @@
  * one leaving whole at each target -- so that what scaling out or closing early
  * was worth can be told from the same candles.
  *
- * Fees are the paper account's, and so is cross margin: leverage sets how much
- * of the balance a position ties up, not what it can lose. There is no
- * liquidation to model, since a loss of 1% at the stop comes long before it.
+ * Fees are the paper account's. There is no margin and no liquidation to model;
+ * a stop that would lose more than the whole balance is refused instead.
  */
 
 import { t } from '../i18n.js';
 
 export const FEES = Object.freeze({ maker: 0.0002, taker: 0.0005 });
-export const RISKS = Object.freeze([0.0025, 0.005, 0.01]);
-export const MAX_RISK = 0.01;
-export const LEVERAGES = Object.freeze([1, 2, 3, 5, 10, 20, 50, 100]);
 export const MAX_TAKES = 3;
-/** Losses on one question that end its trading, and how much of the risk counts as one. */
-export const MAX_LOSSES = 2;
-const LOSS_R = -0.5;
-
 /**
  * What a plan comes to: `loss` is all of it, fees included, if the stop fills
- * at its price. The size is what loses `risk` of the balance there, as far as
- * balance times leverage goes; or, with a `margin` given, that times leverage.
+ * at its price. `amount` is the value of the position, in U.
  * @param {{side: 1|-1, type: 'market'|'limit', limit?: number, stop: number,
- *   takes: {price: number|null, share: number}[], risk: number,
- *   leverage: number, margin?: number|null}} plan
+ *   takes: {price: number|null, share: number}[], amount: number}} plan
  */
-export function sizeOf(plan, last, equity) {
+export function sizeOf(plan, last) {
   const limit = plan.type === 'limit';
   const entry = limit ? plan.limit : last;
   const feeIn = limit ? FEES.maker : FEES.taker;
   const unit = Math.abs(entry - plan.stop) + entry * feeIn + plan.stop * FEES.taker;
-  const wanted = (equity * Math.min(plan.risk, MAX_RISK)) / unit;
-  const most = (equity * plan.leverage) / entry;
-  const own = Number.isFinite(plan.margin);
-  const qty = own ? (plan.margin * plan.leverage) / entry : Math.min(wanted, most);
+  const qty = plan.amount / entry;
   const loss = qty * unit;
   const aims = plan.takes.filter((x) => x.price);
   const reward = aims.length
@@ -61,12 +44,7 @@ export function sizeOf(plan, last, equity) {
     qty,
     loss,
     reward,
-    notional: qty * entry,
-    margin: (qty * entry) / plan.leverage,
-    /** The margin that would lose the most a trade may. */
-    mostMargin: Math.min(equity, (equity * MAX_RISK * entry) / unit / plan.leverage),
     ratio: reward === null ? null : reward / loss,
-    capped: !own && wanted > most,
   };
 }
 
@@ -75,13 +53,8 @@ export class Desk {
     this.equity = equity;
     this.position = null;
     this.order = null;
-    this.losses = 0;
     /** [{trade, runs: [{p, r}]}]: the copies, kept going after their trade until each has ended. */
     this.tracks = [];
-  }
-
-  get locked() {
-    return this.losses >= MAX_LOSSES;
   }
 
   get flat() {
@@ -91,7 +64,6 @@ export class Desk {
   /** Why a plan cannot be placed, or null. */
   check(plan, last) {
     if (this.position) return t('一次只能有一筆部位，不能加碼');
-    if (this.locked) return t('這一題已經虧損兩次，先停手，換下一題');
     const { side, type, limit, stop, takes } = plan;
     if (type === 'limit' && !(limit > 0 && (last - limit) * side > 0)) {
       return side > 0 ? t('限價做多要低於現價') : t('限價做空要高於現價');
@@ -103,14 +75,8 @@ export class Desk {
     const order = misordered(takes, side);
     if (order) return order;
     if (takes.some((x) => !(x.share > 0))) return t('每一批的比例都要大於 0，加起來不超過 100%');
-    const size = sizeOf(plan, last, this.equity);
-    if (!(size.qty > 0)) return t('先填要用多少保證金');
-    if (size.margin > this.equity * (1 + 1e-9)) return t('保證金超過練習資金');
-    if (size.loss > this.equity * MAX_RISK * (1 + 1e-9)) {
-      const most = Math.floor(size.mostMargin * 100) / 100;
-      return t('打到止損會虧 {p}%，上限是 1%。保證金最多 {most} U，或把止損拉近', { p: ((size.loss / this.equity) * 100).toFixed(1), most });
-    }
-    if (!String(plan.reason || '').trim()) return t('先寫下：看到什麼就代表我錯了');
+    if (!(plan.amount > 0)) return t('先填倉位金額');
+    if (sizeOf(plan, last).loss >= this.equity) return t('打到止損會虧光練習資金，金額改小或把止損拉近');
     return null;
   }
 
@@ -118,8 +84,8 @@ export class Desk {
   place(plan, last, time) {
     const error = this.check(plan, last);
     if (error) return error;
-    const { qty, loss } = sizeOf(plan, last, this.equity);
-    const order = { ...plan, reason: plan.reason.trim(), qty, loss };
+    const { qty, loss } = sizeOf(plan, last);
+    const order = { ...plan, qty, loss };
     if (plan.type === 'limit') this.order = order;
     else this.#open(order, last, FEES.taker, time);
     return null;
@@ -135,7 +101,7 @@ export class Desk {
       const plan = { ...this.order, ...patch };
       const error = this.check(plan, last);
       if (error) return error;
-      const { qty, loss } = sizeOf(plan, last, this.equity);
+      const { qty, loss } = sizeOf(plan, last);
       this.order = { ...plan, qty, loss };
       return null;
     }
@@ -226,7 +192,6 @@ export class Desk {
       size: order.qty,
       qty: order.qty,
       entry: price,
-      leverage: order.leverage,
       feeIn,
       stop: order.stop,
       takes: order.takes,
@@ -248,7 +213,6 @@ export class Desk {
     this.tracks.push({ trade: null, runs });
     this.position = Object.assign(p, {
       plan: { stop: order.stop, takes: order.takes },
-      reason: order.reason,
       practice: !!order.practice,
       session: order.session || '',
       openedAt: time,
@@ -262,7 +226,6 @@ export class Desk {
     const trade = {
       side: p.side,
       size: p.size,
-      leverage: p.leverage,
       entry: p.entry,
       exit: p.exitValue / p.size,
       stop: p.plan.stop,
@@ -278,7 +241,6 @@ export class Desk {
       openedAt: p.openedAt,
       closedAt: time,
       why,
-      reason: p.reason,
       practice: p.practice,
       session: p.session,
       /** In R: the plan as first placed and left alone; and leaving whole at each target. Null until known. */
@@ -288,7 +250,6 @@ export class Desk {
     this.tracks[this.tracks.length - 1].trade = trade;
     this.#note();
     if (!trade.practice) this.equity += net;
-    if (trade.r <= LOSS_R) this.losses += 1;
     return trade;
   }
 

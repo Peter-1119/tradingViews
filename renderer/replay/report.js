@@ -171,14 +171,13 @@ export class Report {
       .map((x) => [
         el('button.rp-link', { type: 'button', text: x.code, title: t('重練這一題'), onclick: () => this.on.onReplay(x.code) }),
         x.side > 0 ? t('做多') : t('做空'),
-        `${money(x.size * x.entry)}${x.leverage ? ` · ${x.leverage}x` : ''}`,
+        money(x.size * x.entry),
         el('b', { text: inR(x.r), class: x.net > 0 ? 'is-up' : 'is-down' }),
         money(x.net),
         exitOf(x),
         `${inR(x.best)} / ${inR(x.worst)}`,
         Number.isFinite(x.planR) ? inR(x.planR) : '—',
-        x.reason,
       ]);
-    return table([t('題號'), t('方向'), t('部位價值'), t('結果'), 'U', t('出場'), t('最好／最差'), t('照原計畫'), t('看到什麼就代表我錯了')], rows);
+    return table([t('題號'), t('方向'), t('倉位金額（U）'), t('結果'), 'U', t('出場'), t('最好／最差'), t('照原計畫')], rows);
   }
 }

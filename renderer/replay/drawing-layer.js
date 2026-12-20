@@ -1,6 +1,6 @@
 /**
  * Drawing with the mouse on one panel: the tools, and grabbing what is there.
- * The shapes are the cards' own (chart.js's levels, trends and rects); the
+ * The shapes are the cards' own (chart.js's levels, trends, rects and fibs); the
  * list behind them is drawings.js, shared by the panels.
  *
  * A trend line or a box is dragged out, or given as two clicks. Ctrl snaps to
@@ -12,10 +12,13 @@
 import { el } from '../util.js';
 import { t } from '../i18n.js';
 import { DRAWING_COLORS } from '../drawing-colors.js';
+import { FIB_DEFAULT } from '../fib-primitive.js';
 import { moved, reference } from './drawings.js';
 
 /** Less than this between press and release is a click, not a drag. */
 const CLICK_PX = 4;
+/** The cards' ratios, and the first ones past the swing: at a new high there is nothing else to go by. */
+const RATIOS = [...FIB_DEFAULT, '-0.272', '-0.618', '-1'];
 
 export class DrawingLayer {
   /**
@@ -32,6 +35,7 @@ export class DrawingLayer {
     this.menu = null;
     /** Where the pointer was last, for the keys. */
     this.last = null;
+    card.fibLayer.setRatios(RATIOS);
 
     const listen = (target, type, fn, capture = false) => {
       target.addEventListener(type, fn, capture);
@@ -65,6 +69,8 @@ export class DrawingLayer {
 
   /** {id, part} of the drawing under a point; a box's inside only for `deep`. */
   hit(p, deep = false) {
+    const fib = this.card.fibLayer.hitTest(p.x, p.y);
+    if (fib) return { id: fib.id, part: fib.end };
     const line = this.card.trends.hitTest(p.x, p.y);
     if (line) return line;
     const rect = this.card.rects.hitTest(p.x, p.y);
@@ -94,7 +100,7 @@ export class DrawingLayer {
       e.preventDefault();
       e.stopPropagation();
       if (drawings.tool === 'level') drawings.put({ kind: 'level', color: null, a: at });
-      else if (drawings.draft) drawings.put({ ...drawings.draft, b: this.end(p, e) });
+      else if (drawings.draft) this.finish({ ...drawings.draft, b: this.end(p, e) });
       else {
         this.press = { x: p.x, y: p.y };
         drawings.setDraft({ id: '__draft__', kind: drawings.tool, color: null, a: at, b: at });
@@ -116,6 +122,8 @@ export class DrawingLayer {
     const { drawings } = this;
     const p = this.point(e);
     const hit = p.inside && drawings.tool === 'cursor' && this.box.contains(e.target) ? this.hit(p) : null;
+    const held = hit && drawings.get(hit.id);
+    this.card.fibLayer.setHover(held && held.kind === 'fib' ? { id: hit.id, end: hit.part } : null);
     this.card.trends.setActive(hit ? hit.id : null);
     this.card.rects.setActive(hit ? hit.id : null);
     this.card.setActiveLevel(hit ? hit.id : null);
@@ -140,7 +148,7 @@ export class DrawingLayer {
       const ref = reference(press.original, press.hit);
       // The whole of a shape is moved by an offset, which a snap would upset.
       let to = ref || press.hit.part === 'level' ? this.anchor(p, e) : card.anchorAt(p.x, p.y);
-      if (to && e.shiftKey && press.hit.part !== 'level') to = this.straighten(ref || press.from, to, p);
+      if (to && e.shiftKey && press.hit.part !== 'level' && press.original.kind !== 'fib') to = this.straighten(ref || press.from, to, p);
       if (to) drawings.setDraft(moved(press.original, press.hit, press.from, to));
       return true;
     }
@@ -171,6 +179,11 @@ export class DrawingLayer {
     if ((e.key === 'Shift' || e.key === 'Control') && this.last) this.follow({ ...this.last, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey });
   }
 
+  /** Keep a new one; a retracement of no height is none. */
+  finish(drawing) {
+    if (drawing.kind !== 'fib' || drawing.a.price !== drawing.b.price) this.drawings.put(drawing);
+  }
+
   clearMeasure() {
     this.card.measureLayer.set(null);
   }
@@ -188,7 +201,7 @@ export class DrawingLayer {
     const p = this.point(e);
     // A click: the second one will end it.
     if (!drawings.draft || Math.hypot(p.x - press.x, p.y - press.y) < CLICK_PX) return;
-    drawings.put(drawings.draft);
+    this.finish(drawings.draft);
     drawings.setTool('cursor');
   }
 
@@ -214,7 +227,8 @@ export class DrawingLayer {
     this.menu = el(
       'div.rp-menu',
       {},
-      DRAWING_COLORS.map((c) =>
+      // A retracement has the one colour.
+      (drawing.kind === 'fib' ? [] : DRAWING_COLORS).map((c) =>
         el('button.rp-swatch', {
           type: 'button',
           title: c.label,
@@ -246,6 +260,7 @@ export class DrawingLayer {
     card.trends.setDraft(draft && draft.kind === 'trend' ? draft : null);
     card.rects.setRects(drawings.list.filter((d) => d.kind === 'rect'));
     card.rects.setDraft(draft && draft.kind === 'rect' ? draft : null);
+    card.fibLayer.set(drawings.shown('fib'));
   }
 
   destroy() {

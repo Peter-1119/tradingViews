@@ -6,6 +6,7 @@
 
 import { el } from '../util.js';
 import { CardChart } from '../chart.js';
+import { openPrices } from './clock.js';
 import { OpensPrimitive } from './opens-primitive.js';
 import { OrderLines } from './order-lines.js';
 import { DrawingLayer } from './drawing-layer.js';
@@ -15,11 +16,17 @@ export const INTERVALS = Object.freeze({ '5m': 300, '15m': 900, '1h': 3600, '4h'
 /** Candles drawn when an interval is opened: two weeks of 5m, and room to play a month more. */
 const SHOWN = 4000;
 const HELD = 14000;
+/** Candles left of the view when older ones are fetched, and how many at a time. */
+const PREFETCH = 150;
+const PAGE = 4000;
 
 export class Panel {
   /** @param {{interval: string, upDownColor: string, timezone: string, onInterval: (interval: string) => void,
-   *          onFocus: () => void, onDrag: (id: string, price: number, done: boolean) => void}} options */
-  constructor({ interval, upDownColor, timezone, onInterval, onFocus, onDrag }) {
+   *          onFocus: () => void, onDrag: (id: string, price: number, done: boolean) => void,
+   *          onOlder: () => Promise<boolean>}} options  `onOlder`: give the tape older records; false when there are none */
+  constructor({ interval, upDownColor, timezone, onInterval, onFocus, onDrag, onOlder }) {
+    this.onOlder = onOlder;
+    this.extending = false;
     this.interval = INTERVALS[interval] ? interval : '5m';
     this.upDownColor = upDownColor;
     this.timezone = timezone;
@@ -56,9 +63,10 @@ export class Panel {
     this.setLayers(layers);
     this.redraw();
     this.chart.resetView();
+    this.chart.onVisibleRangeChange(() => this.extend());
   }
 
-  /** {volume, rsi, macd, boll, opens}, all booleans. */
+  /** {volume, rsi, macd, boll, opens, levels}, all booleans. */
   setLayers(layers) {
     this.layers = layers;
     if (!this.chart) return;
@@ -69,6 +77,16 @@ export class Panel {
     this.chart.setBollinger(layers.boll ? { period: 20, mult: 2 } : null);
     this.opens.enabled = layers.opens && this.seconds <= 3600;
     this.chart.chart.timeScale().applyOptions({});
+    this.openDay = null;
+    this.markOpens();
+  }
+
+  /** The day's, week's and month's opens: others only on another day. */
+  markOpens() {
+    const day = this.layers.levels ? Math.floor((this.tape.now - 300) / 86400) : 0;
+    if (day === this.openDay) return;
+    this.openDay = day;
+    this.chart.setPeriodLevels(day ? openPrices(this.tape) : []);
   }
 
   setInterval(interval) {
@@ -87,12 +105,39 @@ export class Panel {
     for (const b of this.buttons) b.classList.toggle('is-active', b.dataset.id === this.interval);
   }
 
-  redraw() {
+  /** Older candles, when the view is close to the oldest drawn. */
+  async extend() {
+    if (this.extending) return;
+    this.extending = true;
+    try {
+      const { chart, interval } = this;
+      const stale = () => this.chart !== chart || this.interval !== interval;
+      while (!stale() && chart.bars.length) {
+        const range = chart.chart.timeScale().getVisibleLogicalRange();
+        if (!range || range.from > PREFETCH) return;
+        let older = this.tape.before(this.seconds, chart.bars[0].time, PAGE);
+        if (!older.length) {
+          if (!(await this.onOlder()) || stale()) return;
+          older = this.tape.before(this.seconds, chart.bars[0].time, PAGE);
+        }
+        this.drawing.clearMeasure();
+        if (!chart.prependBars(older)) return;
+        // The range is settled on the next frame.
+        await new Promise(requestAnimationFrame);
+      }
+    } finally {
+      this.extending = false;
+    }
+  }
+
+  /** `count` candles at least, of which the last is the tape's now. */
+  redraw(count = SHOWN) {
     if (!this.chart) return;
     // Measured in bars, which are about to be others.
     this.drawing.clearMeasure();
-    this.chart.setData(this.tape.bars(this.seconds, SHOWN));
+    this.chart.setData(this.tape.bars(this.seconds, count));
     this.drawn = this.tape.cursor;
+    this.markOpens();
   }
 
   /** Catch up with the tape: the candles that changed going forward, all of them going back. */
@@ -102,7 +147,7 @@ export class Panel {
       const scale = this.chart.chart.timeScale();
       const range = scale.getVisibleLogicalRange();
       const last = this.chart.bars.length;
-      this.redraw();
+      this.redraw(Math.max(SHOWN, last));
       // Keep the zoom: the same distance from the new last bar as before.
       const shift = this.chart.bars.length - last;
       if (range) scale.setVisibleLogicalRange({ from: range.from + shift, to: range.to + shift });
@@ -110,6 +155,7 @@ export class Panel {
     }
     for (const bar of this.tape.barsSince(this.seconds, this.drawn)) this.chart.update(bar);
     this.drawn = this.tape.cursor;
+    this.markOpens();
   }
 
   resetView() {

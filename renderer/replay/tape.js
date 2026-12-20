@@ -56,6 +56,23 @@ export class Tape {
     return this.#data[this.#cursor * FIELDS] + STEP;
   }
 
+  /** When the oldest bar held opened. */
+  get oldest() {
+    return this.#data[0];
+  }
+
+  /** Put older records in front, all of them before `oldest`. Returns how far every index moved. */
+  prepend(older) {
+    const added = Math.floor(older.length / FIELDS);
+    this.#data = joined(older, this.#data);
+    this.#count += added;
+    this.#cursor += added;
+    this.#furthest += added;
+    this.first += added;
+    this.floor += added;
+    return added;
+  }
+
   get price() {
     return this.#data[this.#cursor * FIELDS + 4];
   }
@@ -118,17 +135,22 @@ export class Tape {
     return this.#fold(sec, this.#at(bucket - (limit - 1) * sec));
   }
 
+  /** The `limit` candles of `sec` seconds before the one that opens at `time`. */
+  before(sec, time, limit) {
+    return this.#fold(sec, this.#at(time - limit * sec), Math.min(this.#cursor, this.#at(time) - 1));
+  }
+
   /** The candles of `sec` seconds that changed since the cursor was at `index`. */
   barsSince(sec, index) {
     const from = Math.min(index, this.#cursor);
     return this.#fold(sec, this.#at(Math.floor(this.#data[from * FIELDS] / sec) * sec));
   }
 
-  #fold(sec, from) {
+  #fold(sec, from, to = this.#cursor) {
     const d = this.#data;
     const out = [];
     let bar = null;
-    for (let i = from; i <= this.#cursor; i++) {
+    for (let i = from; i <= to; i++) {
       const o = i * FIELDS;
       const time = Math.floor(d[o] / sec) * sec;
       if (!bar || bar.time !== time) {
@@ -147,23 +169,35 @@ export class Tape {
   }
 }
 
+/** Two runs of records as one. */
+export function joined(older, newer) {
+  const out = new Float64Array(older.length + newer.length);
+  out.set(older);
+  out.set(newer, older.length);
+  return out;
+}
+
 /**
- * The records with prices scaled so the bar closing at `startSec` closes at
- * 1,000, and volumes so the median bar before it trades 1,000: the shape of
+ * What to scale records by so the bar closing at `startSec` closes at 1,000,
+ * and volumes so the median bar before it trades 1,000: the shape of
  * the market without the figures that name it. Only bars before the start
  * decide the scale, so it says nothing about what follows.
+ * @returns {{price: number, volume: number}}
  */
-export function disguise(data, startSec) {
+export function disguiseOf(data, startSec) {
   const volumes = [];
   let close = 0;
   for (let o = 0; o < data.length && data[o] < startSec; o += FIELDS) {
     close = data[o + 4];
     volumes.push(data[o + 5]);
   }
-  if (!(close > 0)) return data;
+  if (!(close > 0)) return { price: 1, volume: 1 };
   volumes.sort((a, b) => a - b);
-  const price = 1000 / close;
-  const volume = 1000 / (volumes[volumes.length >> 1] || 1);
+  return { price: 1000 / close, volume: 1000 / (volumes[volumes.length >> 1] || 1) };
+}
+
+/** A copy of the records, scaled. */
+export function scaled(data, { price, volume }) {
   const out = new Float64Array(data.length);
   for (let o = 0; o < data.length; o += FIELDS) {
     out[o] = data[o];

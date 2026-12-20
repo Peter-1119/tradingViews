@@ -11,7 +11,7 @@ A random stretch of real history, played one candle at a time, for practising ch
 3. Choose where questions start: any time, or 30 minutes before the Asian, London or US stock open.
 4. Press **Random question**.
 
-The symbol and the date are hidden, and by default prices are rescaled to start at 1,000, so the stretch is not recognised at a glance. **The hour, the weekday, New York time and which markets are open are all real**; only the date is replaced, by a count such as "D+2". **Reveal** shows the symbol, the date and the real prices.
+The symbol is hidden, and by default prices are rescaled to start at 1,000, so the stretch is not recognised at a glance. The date is shown; to practise without help from memory, switch it off with **Date** above the charts. It is then replaced by a count such as "D+2", while the hour, the weekday, New York time and which markets are open stay real. **Reveal** shows the symbol, the date and the real prices.
 
 Every question has a seven-character **code**. Enter it on the setup page to play the same stretch again, on another computer too (with that symbol downloaded).
 
@@ -28,21 +28,27 @@ Every question has a seven-character **code**. Enter it on the setup page to pla
 
 Two charts show two intervals at the same moment. The last 4h or 1d candle is shown **half-formed**, as it looked at that time; its close is not given away.
 
+Drag a chart to the right, or zoom out, and older history loads by itself, back to the symbol's first day. To find old levels, 4h or 1d is the quickest.
+
 ## Drawing
 
-Levels, trend lines and boxes are to the left of the charts; with two charts, both show them.
+Levels, trend lines, boxes and Fibonacci retracements are to the left of the charts; with two charts, both show them.
 
 | Do | For |
 | --- | --- |
-| `H` / `T` / `R` | Level / trend line / box; again, or `Esc`, puts it down |
-| Drag, or click both ends | Draw a trend line or a box; a level takes one click |
+| `H` / `T` / `R` / `F` | Level / trend line / box / Fibonacci; again, or `Esc`, puts it down |
+| Drag, or click both ends | Draw a trend line, a box or a retracement; a level takes one click |
 | Hold `Ctrl` | Snap to the nearest open, high, low or close; the stop and target lines too |
 | Hold `Shift` | Keep a trend line level or upright; move in one direction only |
 | `Shift` + drag (without the trend tool) | Measure price, percent and time |
 | Drag a line, an end, a border or a corner | Move or reshape |
-| Right-click | Change colour, delete |
+| Right-click | Change colour, delete (a retracement by the dot at either end) |
 | Double-click | Delete |
 | `Ctrl+Z` | Undo |
+
+Drag a Fibonacci retracement from the start of the swing to its end. Besides the retracements it shows −27.2%, −61.8% and −100% past the end, for a new high or low with no earlier price to go by. Hold `Ctrl` to pin it to the exact high and low.
+
+**Opens** above the charts draws the prices the day, the week and the month opened at (UTC); one out of view is named at the edge. **Session lines** are another thing: the times Asia, London and New York open.
 
 On reveal the drawings move to the real prices with the candles. They are cleared with the question and never reach the cards.
 
@@ -52,29 +58,26 @@ The order column on the right uses a practice balance, separate from the paper a
 
 1. Press **Long** or **Short**, and choose market or limit.
 2. Drag the **stop** and **target** lines to where they belong, or type the prices. The 0.5% and 1% they start at are only a starting point.
-3. Choose the leverage and the order size. There are two ways to size:
-   - **From the risk**: choose 0.25%, 0.5% or 1%; the size follows from that and the distance to the stop, fees included.
-   - **My own margin**: position size = margin × leverage. The ticket shows what the stop would lose, in U and as a share of the balance; over 1% the order is refused, with the most you could use.
-4. Write down **what proves me wrong**, then place the order.
+3. Enter the **position size**: what the whole position is worth in U (margin × leverage). The last one is remembered. Below it you see what the stop would lose, in U and as a share of the balance, for information only.
+4. Place the order.
 
 **Scaling out:** under Taking profit choose all at once, 2 parts or 3 parts (TP1, TP2, TP3). Every price and share can be changed; the last part is all that is left, and may have no price, to run until the stop. With "Stop to break-even after TP1" ticked, the stop moves by itself on the candle that reaches TP1.
 
 With a position open you can drag the stop and target, close half, move the stop to break-even, or close it all at any time. Playing pauses at every fill and exit.
 
-The rules are fixed, since keeping them is what is being practised:
+The rules:
 
-- At most 1% lost per trade. A stop is required, a target is not.
+- A stop is required, a target is not. An order whose stop would lose the whole balance is refused.
 - One position at a time, no adding.
 - A stop only moves closer, never further away.
-- After two losses of 0.5R or more on a question, no more orders on it.
 - No stepping back, revealing or changing question with a position open; closing the window closes the position at the price of that moment.
 
-**Results** shows the win rate, the average in R, the worst drawdown, each session on its own, how closing by hand compares with leaving the plan alone, and how scaling out compares with leaving whole at TP1, TP2 or TP3. These can only be told once a stop or target has been reached, so play on for a while after an exit. Trades whose last part has no price are left out of the scaling comparison. R is what a trade was ready to lose at the start. Questions seen before, and orders placed after stepping back, can be practised but are not counted.
+**Results** shows the win rate, the average in R, the worst drawdown, each session on its own, how closing by hand compares with leaving the plan alone, and how scaling out compares with leaving whole at TP1, TP2 or TP3. These can only be told once a stop or target has been reached, so play on for a while after an exit. Trades whose last part has no price are left out of the scaling comparison. R is what a trade would lose at its first stop. Questions seen before, and orders placed after stepping back, can be practised but are not counted.
 
-Fills are judged strictly: a 5m bar that holds both the stop and the target counts as the stop; a limit order needs the price to trade through it; the bar that fills it cannot reach the target; a gap past the stop fills at the open; a stop just moved to break-even is judged on that candle by its close alone. Fees are 0.02% maker and 0.05% taker. Funding and slippage are not modelled. Margin is cross: leverage only decides how much margin is tied up, while the loss comes from the position size and the distance to the stop. At 1% at most per trade the stop always comes first, so liquidation is not modelled.
+Fills are judged strictly: a 5m bar that holds both the stop and the target counts as the stop; a limit order needs the price to trade through it; the bar that fills it cannot reach the target; a gap past the stop fills at the open; a stop just moved to break-even is judged on that candle by its close alone. Fees are 0.02% maker and 0.05% taker. Funding and slippage are not modelled. Neither are margin and liquidation.
 
 ## Limits
 
-- A question can be played 30 days forward; it has at least 60 days of history before it, usually 240.
+- A question can be played 30 days forward; it has at least 60 days of history before it.
 - No open interest, big orders, order walls or liquidations, which have no history this long.
 - The session lines do not know about holidays.

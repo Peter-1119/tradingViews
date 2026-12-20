@@ -474,16 +474,6 @@ input {
   margin-left: auto;
 }
 
-.rp-field--tall {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 4px;
-}
-
-.rp-field--tall .rp-input {
-  width: 100%;
-}
-
 .rp-report {
   position: fixed;
   inset: 0;

@@ -6,12 +6,12 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
-import { Tape, disguise, FIELDS, STEP } from '../renderer/replay/tape.js';
+import { Tape, disguiseOf, scaled, joined, FIELDS, STEP } from '../renderer/replay/tape.js';
 import { pick, daysBetween, encode, decode, isOpenDay, MIN_LOOKBACK, AHEAD } from '../renderer/replay/question.js';
 import { Desk, breakEven, FEES, sizeOf } from '../renderer/replay/desk.js';
 import { Record, summarize } from '../renderer/replay/record.js';
 import { Drawings, moved, reference } from '../renderer/replay/drawings.js';
-import { hiddenDates, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
+import { hiddenDates, openPrices, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
 
 const require = createRequire(import.meta.url);
 require.cache[require.resolve('electron')] = { exports: { app: { getPath: () => os.tmpdir() } } };
@@ -268,6 +268,47 @@ await t('tape: an outage in the data does not stall it', () => {
   assert.equal(tape.now, START + 31 * 300);
 });
 
+await t('tape: older history put in front changes nothing already shown, and joins without a seam', () => {
+  const whole = packed(T0, SPAN);
+  const cut = 288 * FIELDS; // a whole day
+  const full = new Tape(whole, START);
+  const late = new Tape(whole.slice(cut), START);
+  for (const tape of [full, late]) {
+    tape.step(3600);
+    tape.hold();
+    tape.step(3600);
+    tape.back(300);
+  }
+  const before = late.bars(3600, 50);
+  assert.equal(late.prepend(whole.slice(0, cut)), 288);
+  assert.deepEqual(late.bars(3600, before.length), before);
+  for (const key of ['cursor', 'first', 'floor', 'now', 'played', 'peeked', 'oldest']) assert.equal(late[key], full[key], key);
+  assert.deepEqual(late.bars(3600, 5000), full.bars(3600, 5000));
+  assert.deepEqual(late.before(3600, before[0].time, 5000).concat(before), full.bars(3600, 5000));
+  assert.deepEqual(late.before(3600, T0, 10), []);
+  assert.deepEqual(joined(whole.slice(0, cut), whole.slice(cut)), whole);
+  const ahead = late.before(300, late.now + 86400, 5000);
+  assert.ok(ahead.at(-1).time < late.now, 'never past the cursor');
+});
+
+await t('opens: the day, week and month of the last bar shown, changing with the first bar of a day', () => {
+  const from = utc(2024, 0, 25);
+  const tape = new Tape(packed(from, 12 * 288), utc(2024, 1, 1)); // Thursday the 1st
+  const opens = () => Object.fromEntries(openPrices(tape).map((l) => [l.id, l.time]));
+  const day = (n) => utc(2024, 0, n);
+  assert.equal(opens()['D-open'], day(31), 'at midnight sharp the last bar is still yesterday\'s');
+  assert.equal(opens()['M-open'], undefined, 'January 1st is not held');
+  tape.step(300);
+  assert.deepEqual(opens(), { 'D-open': day(32), 'W-open': day(29), 'M-open': day(32) });
+  assert.equal(openPrices(tape)[0].price, tape.bars(300, 1)[0].open);
+});
+
+await t('drawings: an end of a retracement moves alone', () => {
+  const fib = { id: 'd1', kind: 'fib', color: null, a: { time: 100, price: 10 }, b: { time: 200, price: 20 } };
+  assert.deepEqual(moved(fib, { id: 'd1', part: 'b' }, fib.b, { time: 300, price: 25 }), { ...fib, b: { time: 300, price: 25 } });
+});
+
+const disguise = (data, start) => scaled(data, disguiseOf(data, start));
 await t('disguise: starts at 1,000, keeps every ratio, ignores the future, leaves the original', () => {
   const raw = packed(T0, SPAN);
   const copy = raw.slice();
@@ -365,46 +406,28 @@ await t('clock: opens and market hours follow daylight saving and skip the weeke
 
 const flatBar = (i, open, high = open, low = open) => ({ time: T0 + i * 300, open, high, low, close: open });
 const one = (price) => [{ price, share: 1 }];
-const long = { side: 1, type: 'market', stop: 99, takes: one(103), risk: 0.01, leverage: 20, margin: null, reason: 'x' };
-const short = { side: -1, type: 'market', stop: 101, takes: one(97), risk: 0.01, leverage: 20, margin: null, reason: 'x' };
+const long = { side: 1, type: 'market', stop: 99, takes: one(103), amount: 900 };
+const short = { side: -1, type: 'market', stop: 101, takes: one(97), amount: 900 };
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} is not ${b}`);
 
-await t('desk: a stop costs exactly the planned 1%, fees included, long and short', () => {
+await t('desk: a stop costs exactly what the plan said, fees included, long and short', () => {
   for (const [plan, hit] of [[long, flatBar(1, 100, 100, 98.5)], [short, flatBar(1, 100, 101.5, 100)]]) {
     const desk = new Desk(1000);
     assert.equal(desk.place(plan, 100, T0), null);
     const { trade } = desk.onBar(hit);
     assert.equal(trade.why, 'sl');
-    near(trade.net, -10);
+    near(trade.net, -sizeOf(plan, 100).loss);
     near(trade.r, -1);
-    near(desk.equity, 990);
+    near(desk.equity, 1000 + trade.net);
   }
 });
 
-await t('desk: size comes from the risk, capped at 1% and at balance times leverage', () => {
-  near(sizeOf({ ...long, risk: 0.5 }, 100, 1000).loss, 10);
-  const a = sizeOf({ ...long, leverage: 5 }, 100, 1000);
-  const b = sizeOf({ ...long, leverage: 50 }, 100, 1000);
-  near(a.loss, b.loss);
-  near(a.margin, b.margin * 10, 1e-6);
-  const tight = sizeOf({ ...long, stop: 99.9, leverage: 1 }, 100, 1000);
-  assert.equal(tight.capped, true);
-  near(tight.margin, 1000);
-});
-
-await t('desk: a margin of one\'s own sets the size, and is refused when the stop would lose over 1%', () => {
-  const plan = { ...long, leverage: 10, margin: 50 };
-  const s = sizeOf(plan, 100, 1000);
-  near(s.notional, 500);
-  assert.equal(new Desk(1000).place(plan, 100, T0), null);
+await t('desk: the size is the one asked for, refused only when the stop would take the whole balance', () => {
   const desk = new Desk(1000);
-  const refused = desk.place({ ...plan, margin: 200 }, 100, T0);
-  assert.match(refused, /2\.2%/);
-  assert.ok(desk.flat);
-  const most = Number(/最多 ([\d.]+) U/.exec(refused)[1]);
-  assert.equal(desk.check({ ...plan, margin: most }, 100), null, 'what it offers is allowed');
-  assert.ok(desk.check({ ...plan, margin: most + 0.5 }, 100));
-  for (const margin of [0, -5, 1001]) assert.ok(desk.check({ ...plan, leverage: 1, stop: 99.95, margin }, 100), String(margin));
+  assert.equal(desk.place({ ...long, amount: 5000 }, 100, T0), null);
+  near(desk.position.size * 100, 5000);
+  near(sizeOf({ ...long, amount: 5000 }, 100).loss, 50 + 2.5 + 50 * 99 * FEES.taker);
+  for (const amount of [0, -5, NaN, undefined, 100_000]) assert.ok(new Desk(1000).place({ ...long, amount }, 100, T0), String(amount));
 });
 
 await t('desk: the same fills through the paper account give the same money', () => {
@@ -449,9 +472,9 @@ await t('desk: every doubt inside a bar goes against the trader', () => {
   near(worst.r, -1);
 });
 
-await t('desk: what is refused -- no stop, wrong side, no reason, adding, widening', () => {
+await t('desk: what is refused -- no stop, wrong side, adding, widening', () => {
   const desk = new Desk(1000);
-  for (const bad of [{ stop: 0 }, { stop: 100.5 }, { takes: one(99.5) }, { reason: '  ' }, { type: 'limit', limit: 101 }]) {
+  for (const bad of [{ stop: 0 }, { stop: 100.5 }, { takes: one(99.5) }, { type: 'limit', limit: 101 }]) {
     assert.ok(desk.place({ ...long, ...bad }, 100, T0), JSON.stringify(bad));
     assert.ok(desk.flat);
   }
@@ -464,17 +487,12 @@ await t('desk: what is refused -- no stop, wrong side, no reason, adding, wideni
   assert.equal(desk.position.stop, 99.5);
 });
 
-await t('desk: two losses lock the question; a small scratch does not count', () => {
+await t('desk: losses do not stop a question', () => {
   const desk = new Desk(1000);
-  desk.place(long, 100, T0);
-  desk.close(100, T0);
-  assert.equal(desk.losses, 0);
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 5; i++) {
     assert.equal(desk.place(long, 100, T0), null);
-    desk.onBar(flatBar(1, 100, 100, 98));
+    assert.equal(desk.onBar(flatBar(1, 100, 100, 98)).trade.why, 'sl');
   }
-  assert.ok(desk.locked);
-  assert.ok(desk.place(long, 100, T0));
 });
 
 await t('desk: an early close is followed to where the plan would have ended', () => {
@@ -505,7 +523,7 @@ await t('desk: three targets leave 40, 30 and 30, and match the paper account', 
   engine.applyFill(acct, { symbol: 'X', side: 'BUY', qty: size, price: 100 });
   for (const x of three.takes) engine.applyFill(acct, { symbol: 'X', side: 'SELL', qty: size * x.share, price: x.price });
   near(desk.equity, acct.wallet, 1e-5);
-  near(sizeOf(three, 100, 1000).reward, trade.net);
+  near(sizeOf(three, 100).reward, trade.net);
 });
 
 await t('desk: scaling out is compared with leaving whole at each target', () => {

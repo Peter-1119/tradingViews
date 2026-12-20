@@ -9,12 +9,12 @@
 
 import { el } from '../util.js';
 import { t } from '../i18n.js';
-import { Tape, disguise, STEP } from './tape.js';
+import { Tape, disguiseOf, scaled, joined, STEP } from './tape.js';
 import { pick, encode, decode, daysBetween, LOOKBACK, AHEAD } from './question.js';
 import { hiddenDates, realDate, marketsOpen, newYorkTime, sessionAt } from './clock.js';
 import { Panel, INTERVALS } from './panel.js';
 import { Setup } from './setup.js';
-import { Desk, RISKS } from './desk.js';
+import { Desk } from './desk.js';
 import { Record } from './record.js';
 import { Ticket, inR, money } from './ticket.js';
 import { Report, capitalRow } from './report.js';
@@ -22,6 +22,8 @@ import { Drawings } from './drawings.js';
 import { icon } from '../ui/toolbar.js';
 
 const DAY = 86400;
+/** Older history fetched at a time, as the charts are scrolled back to it. */
+const OLDER = 360 * DAY;
 /** Candles a second while playing. */
 const SPEEDS = [0.5, 1, 2, 4, 8];
 const DEFAULTS = {
@@ -31,24 +33,24 @@ const DEFAULTS = {
   from: '',
   to: '',
   hidePrice: true,
+  showDate: true,
   intervals: ['5m', '1h'],
   two: true,
   speed: 1,
-  risk: RISKS[1],
-  leverage: 10,
-  /** In U, to choose it oneself; null to work the size out from `risk`. */
-  margin: null,
+  /** Value of a position, in U. */
+  amount: 1000,
   /** Parts to leave in, the share of each but the last in %, and the stop to break-even after TP1. */
   takes: { count: 1, shares: { 2: [50], 3: [40, 30] }, even: false },
   ticket: true,
-  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true },
+  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true, levels: true },
 };
 const LAYERS = [
   ['volume', t('成交量')],
   ['rsi', 'RSI'],
   ['macd', 'MACD'],
   ['boll', t('布林')],
-  ['opens', t('開盤線')],
+  ['opens', t('開盤線'), t('亞洲、倫敦、美股的開盤時間')],
+  ['levels', t('開盤價'), t('日開、週開、月開的價位（UTC）')],
 ];
 /** Tool, its key, its name. */
 const TOOLS = [
@@ -56,6 +58,7 @@ const TOOLS = [
   ['level', 'H', t('水平線')],
   ['trend', 'T', t('趨勢線')],
   ['rect', 'R', t('矩形')],
+  ['fib', 'F', t('斐波那契')],
 ];
 
 function loadSettings() {
@@ -71,7 +74,7 @@ class Replay {
   constructor(root, prefs) {
     this.prefs = prefs;
     this.settings = loadSettings();
-    /** {symbol, start, code, raw, revealed, seen, trades}; `seen`: played before. */
+    /** {symbol, start, code, raw, scale, oldest, revealed, seen, trades}; `scale`: the disguise, or null; `seen`: played before. */
     this.question = null;
     this.tape = null;
     this.timer = null;
@@ -117,6 +120,7 @@ class Replay {
     const button = (text, title, onclick, cls = '') => el(`button.rp-btn${cls}`, { type: 'button', text, title, onclick });
     this.playBtn = button('▶', t('播放／暫停（空白鍵）'), () => this.toggle(), '.rp-btn--primary');
     this.revealBtn = button(t('揭曉'), t('顯示幣種、日期和真實價格'), () => this.reveal());
+    this.dateBtn = button(t('日期'), t('顯示真實日期；關掉就只算第幾天'), () => this.setDated(!this.settings.showDate));
     this.twoBtn = button(t('雙圖'), t('同時看兩個週期'), () => this.setTwo(!this.settings.two));
     this.ticketBtn = button(t('下單'), t('顯示或收起下單欄'), () => {
       this.settings.ticket = !this.settings.ticket;
@@ -131,8 +135,8 @@ class Replay {
       this.speedEl.blur();
       if (this.timer) this.play();
     });
-    this.layerBtns = LAYERS.map(([id, text]) => {
-      const b = button(text, '', () => {
+    this.layerBtns = LAYERS.map(([id, text, title = '']) => {
+      const b = button(text, title, () => {
         this.settings.layers[id] = !this.settings.layers[id];
         this.save();
         this.applyLayers();
@@ -150,7 +154,7 @@ class Replay {
     this.player = el(
       'div.rp-player',
       {},
-      el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.layerBtns, this.twoBtn, this.ticketBtn),
+      el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.dateBtn, this.layerBtns, this.twoBtn, this.ticketBtn),
       el('div.rp-main', {}, el('div.rp-tools', {}, this.toolBtns, el('hr'), this.undoBtn, this.clearBtn), this.charts, this.ticket.root),
       el(
         'footer.rp-foot',
@@ -224,15 +228,36 @@ class Replay {
     const raw = await window.stockcard.replay.bars(question.symbol, Math.max(from, source.range.from), to);
     if (!raw.length) return fail(t('讀不到這一題的資料'));
     const name = encode(question, symbols);
-    this.question = { ...question, code: name, raw, revealed: false, seen: this.record.play(name), trades: [] };
+    const scale = this.settings.hidePrice ? disguiseOf(raw, question.start) : null;
+    this.question = { ...question, code: name, raw, scale, oldest: source.range.from, revealed: false, seen: this.record.play(name), trades: [] };
     this.desk = new Desk(this.record.equity);
-    this.ticket.load(this.desk, [...new Set(this.record.trades.slice(-60).map((x) => x.reason))].slice(-12));
-    this.tape = new Tape(this.settings.hidePrice ? disguise(raw, question.start) : raw, question.start);
+    this.ticket.load(this.desk);
+    this.tape = new Tape(scale ? scaled(raw, scale) : raw, question.start);
     this.drawings = new Drawings(() => this.drawDrawings());
     this.setup.root.hidden = true;
     this.player.hidden = false;
     this.buildPanels();
     this.refresh();
+    return true;
+  }
+
+  /** More history in front of what the tape holds. False when there is none. */
+  older() {
+    this.fetching ||= this.fetchOlder().finally(() => (this.fetching = null));
+    return this.fetching;
+  }
+
+  async fetchOlder() {
+    const { question: q, tape } = this;
+    const end = tape.oldest;
+    const from = Math.max(q.oldest, Math.floor((end - OLDER) / DAY) * DAY);
+    if (from >= end - STEP) return false;
+    const raw = await window.stockcard.replay.bars(q.symbol, from, end - STEP);
+    // Another question may have come up; or the answer, with a new tape.
+    if (this.question !== q || !raw.length) return false;
+    q.raw = joined(raw, q.raw);
+    const moved = this.tape.prepend(q.scale && !q.revealed ? scaled(raw, q.scale) : raw);
+    for (const p of this.panels) p.drawn += moved;
     return true;
   }
 
@@ -364,6 +389,7 @@ class Replay {
         },
         onFocus: () => this.focus(i),
         onDrag: (id, price, done) => this.onDrag(id, price, done),
+        onOlder: () => this.older(),
       });
       this.charts.append(panel.root);
       return panel;
@@ -372,13 +398,20 @@ class Replay {
     // Loaded once on the page: a chart measures its box when it is made.
     for (const p of this.panels) p.load(this.tape, this.formatters(), this.settings.layers, this.drawings);
     this.twoBtn.classList.toggle('is-active', this.settings.two);
+    this.dateBtn.classList.toggle('is-active', this.dated);
+    this.dateBtn.disabled = this.question.revealed;
     this.markLayers();
     this.markTools();
   }
 
-  /** Counted days until the answer is shown; then null, the chart's own dates. */
+  /** Is the date to be seen: by choice, or with the answer? */
+  get dated() {
+    return this.question.revealed || this.settings.showDate;
+  }
+
+  /** Null for the chart's own dates, or the days counted from the start. */
   formatters() {
-    return this.question.revealed ? null : hiddenDates(this.question.start, this.prefs.timezone);
+    return this.dated ? null : hiddenDates(this.question.start, this.prefs.timezone);
   }
 
   focus(index) {
@@ -388,6 +421,13 @@ class Replay {
 
   setTwo(two) {
     this.settings.two = two;
+    this.save();
+    this.buildPanels();
+    this.refresh();
+  }
+
+  setDated(dated) {
+    this.settings.showDate = dated;
     this.save();
     this.buildPanels();
     this.refresh();
@@ -456,7 +496,7 @@ class Replay {
     this.titleEl.textContent = q.revealed ? q.symbol : t('題號 {code}', { code: q.code });
     const open = marketsOpen(tape.now);
     const parts = [
-      q.revealed ? realDate(tape.now, this.prefs.timezone) : hiddenDates(q.start, this.prefs.timezone).crosshair(tape.now),
+      this.dated ? realDate(tape.now, this.prefs.timezone) : hiddenDates(q.start, this.prefs.timezone).crosshair(tape.now),
       t('紐約 {time}', { time: newYorkTime(tape.now) }),
       open.length ? t('{markets}盤中', { markets: open.join(' + ') }) : t('主要股市休市'),
     ];
@@ -486,7 +526,7 @@ class Replay {
       return;
     }
     if (e.ctrlKey || e.metaKey) return;
-    const tool = { KeyH: 'level', KeyT: 'trend', KeyR: 'rect' }[e.code];
+    const tool = { KeyH: 'level', KeyT: 'trend', KeyR: 'rect', KeyF: 'fib' }[e.code];
     const ids = Object.keys(INTERVALS);
     const digit = /^Digit([1-9])$/.exec(e.code);
     if (e.code === 'Space') this.toggle();

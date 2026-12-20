@@ -70,7 +70,7 @@ export class Setup {
         'div.rp-setup__card',
         {},
         el('h1', { text: t('K 棒復盤') }),
-        el('p.rp-dim', { text: t('隨機抽一段歷史，一根一根往前走。幣種和日期會先藏起來，幾點、星期幾和開盤時段照樣看得到。') }),
+        el('p.rp-dim', { text: t('隨機抽一段歷史，一根一根往前走。幣種會先藏起來，日期可以在圖表上方開關。') }),
         el('h2', { text: t('從哪些幣種抽') }),
         this.list,
         el('h2', { text: t('練習資金') }),
