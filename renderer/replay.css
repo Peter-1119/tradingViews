@@ -268,6 +268,88 @@ input {
   min-height: 0;
 }
 
+/* ---- drawing ---- */
+
+.rp-tools {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  width: 32px;
+}
+
+.rp-tools hr {
+  width: 20px;
+  margin: 4px auto;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.rp-tool {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-dim);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.rp-tool:hover {
+  background: #18202e;
+  color: var(--ink);
+}
+
+.rp-tool.is-active {
+  border-color: var(--accent);
+  color: #bcd4ff;
+}
+
+.rp-tool:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.rp-chart.is-drawing,
+.rp-chart.is-drawing * {
+  cursor: crosshair !important;
+}
+
+.rp-chart.is-over,
+.rp-chart.is-over * {
+  cursor: pointer !important;
+}
+
+.rp-menu {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #18202e;
+}
+
+.rp-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--c);
+  cursor: pointer;
+}
+
+.rp-swatch.is-active {
+  border-color: #fff;
+}
+
 /* ---- trading ---- */
 
 .rp-chart.is-grab,

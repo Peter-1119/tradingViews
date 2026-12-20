@@ -1247,5 +1247,9 @@
   "止損太近": "Stop very close",
   "已用到 20 倍上限": "Size capped at 20x",
   "狀態": "Status",
-  "等待成交": "Waiting to fill"
+  "等待成交": "Waiting to fill",
+  "復原 (Ctrl+Z)": "Undo (Ctrl+Z)",
+  "刪除全部繪圖（可以復原）": "Delete all drawings (can be undone)",
+  "復盤時畫水平線／趨勢線／矩形": "Replay: draw a level / trend line / box",
+  "復盤視窗；按住 Ctrl 吸附 K 棒": "Replay window; hold Ctrl to snap to candles"
 }

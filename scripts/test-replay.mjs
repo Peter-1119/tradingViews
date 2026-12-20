@@ -10,6 +10,7 @@ import { Tape, disguise, FIELDS, STEP } from '../renderer/replay/tape.js';
 import { pick, encode, decode, isOpenDay, MIN_LOOKBACK, AHEAD } from '../renderer/replay/question.js';
 import { Desk, sizeOf, MAX_LEVERAGE } from '../renderer/replay/desk.js';
 import { Record, summarize } from '../renderer/replay/record.js';
+import { Drawings, moved } from '../renderer/replay/drawings.js';
 import { hiddenDates, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
 
 const require = createRequire(import.meta.url);
@@ -494,6 +495,42 @@ await t('record: kept between sessions, replays recognised, figures right', () =
   assert.equal(new Record(storage).play('AAAAAAA'), true, 'a reset does not make a seen question new');
   box.set('replay-record', '{broken');
   assert.equal(new Record(storage).trades.length, 0);
+});
+
+/* ------------------------------------------------------------- drawings */
+
+await t('drawings: add, move, remove and clear all undo, one step each', () => {
+  const d = new Drawings(() => {});
+  d.put({ kind: 'level', color: null, a: { time: 1, price: 100 } });
+  const [one] = d.list;
+  d.put({ ...one, a: { time: 1, price: 101 } });
+  assert.deepEqual(d.list.map((x) => [x.id, x.a.price]), [[one.id, 101]]);
+  d.put({ kind: 'rect', color: null, a: { time: 1, price: 1 }, b: { time: 2, price: 2 } });
+  d.clear();
+  assert.equal(d.list.length, 0);
+  d.undo();
+  assert.equal(d.list.length, 2);
+  d.undo();
+  d.undo();
+  assert.deepEqual(d.list, [one]);
+  d.setDraft({ ...one, a: { time: 1, price: 105 } });
+  assert.deepEqual(d.shown('level').map((x) => x.a.price), [105], 'a draft stands in for its own');
+  d.setTool('trend');
+  d.setTool('trend');
+  assert.equal(d.tool, 'cursor');
+  d.scale(2);
+  assert.equal(d.list[0].a.price, 200);
+});
+
+await t('drawings: a corner keeps the one opposite, a border moves the box, an end moves alone', () => {
+  const rect = { kind: 'rect', a: { time: 10, price: 5 }, b: { time: 20, price: 9 } };
+  const to = { time: 30, price: 1 };
+  const span = (r) => [Math.min(r.a.time, r.b.time), Math.max(r.a.time, r.b.time), Math.min(r.a.price, r.b.price), Math.max(r.a.price, r.b.price)];
+  assert.deepEqual(span(moved(rect, { part: 'corner', corner: 2 }, null, to)), [10, 30, 1, 9], 'bottom right');
+  assert.deepEqual(span(moved(rect, { part: 'corner', corner: 0 }, null, { time: 5, price: 12 })), [5, 20, 5, 12], 'top left');
+  assert.deepEqual(span(moved(rect, { part: 'edge' }, { time: 10, price: 5 }, { time: 13, price: 6 })), [13, 23, 6, 10]);
+  const line = { kind: 'trend', a: { time: 1, price: 1 }, b: { time: 2, price: 2 } };
+  assert.deepEqual(moved(line, { part: 'b' }, null, to), { ...line, b: to });
 });
 
 fs.rmSync(DIR, { recursive: true, force: true });

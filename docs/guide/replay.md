@@ -27,6 +27,22 @@ Every question has a seven-character **code**. Enter it on the setup page to pla
 
 Two charts show two intervals at the same moment. The last 4h or 1d candle is shown **half-formed**, as it looked at that time; its close is not given away.
 
+## Drawing
+
+Levels, trend lines and boxes are to the left of the charts; with two charts, both show them.
+
+| Do | For |
+| --- | --- |
+| `H` / `T` / `R` | Level / trend line / box; again, or `Esc`, puts it down |
+| Drag, or click both ends | Draw a trend line or a box; a level takes one click |
+| Hold `Ctrl` | Snap to the nearest open, high, low or close |
+| Drag a line, an end, a border or a corner | Move or reshape |
+| Right-click | Change colour, delete |
+| Double-click | Delete |
+| `Ctrl+Z` | Undo |
+
+On reveal the drawings move to the real prices with the candles. They are cleared with the question and never reach the cards.
+
 ## Trading
 
 The order column on the right uses a practice balance (1,000 U to begin with), separate from the paper account and the real one.
@@ -53,6 +69,5 @@ Fills are judged strictly: a 5m bar that holds both the stop and the target coun
 ## Limits
 
 - A question can be played 30 days forward; it has at least 60 days of history before it, usually 240.
-- No drawing in the replay yet.
 - No open interest, big orders, order walls or liquidations, which have no history this long.
 - The session lines do not know about holidays.

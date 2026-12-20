@@ -8,6 +8,7 @@ import { el } from '../util.js';
 import { CardChart } from '../chart.js';
 import { OpensPrimitive } from './opens-primitive.js';
 import { OrderLines } from './order-lines.js';
+import { DrawingLayer } from './drawing-layer.js';
 
 export const INTERVALS = Object.freeze({ '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 });
 
@@ -42,7 +43,7 @@ export class Panel {
   }
 
   /** Show a tape; `formatters` label its times, null for the chart's own. A new chart each time: the library caches labels. */
-  load(tape, formatters, layers) {
+  load(tape, formatters, layers, drawings) {
     this.close();
     this.tape = tape;
     this.chart = new CardChart(this.box, { upDownColor: this.upDownColor, timezone: this.timezone, maxBars: HELD });
@@ -50,6 +51,8 @@ export class Panel {
     this.opens = new OpensPrimitive(this.chart);
     this.chart.priceSeries.attachPrimitive(this.opens);
     this.orders = new OrderLines(this.box, this.chart, this.onDrag);
+    // After the order lines, which are asked first.
+    this.drawing = new DrawingLayer(this.box, this.chart, drawings);
     this.setLayers(layers);
     this.redraw();
     this.chart.resetView();
@@ -113,6 +116,7 @@ export class Panel {
 
   close() {
     if (this.chart) {
+      this.drawing.destroy();
       this.orders.destroy();
       this.chart.destroy();
     }

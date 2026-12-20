@@ -1,0 +1,108 @@
+/**
+ * What is drawn on a question: horizontal levels, trend lines and boxes, one
+ * list shown on every chart. They belong to the question and go with it; the
+ * cards' own drawings are another store and are not touched.
+ *
+ * A drawing is {id, kind, color, a, b}, its anchors {time, price} as the cards
+ * have them, so it holds across intervals. A level has only `a`, and only the
+ * price of it counts.
+ */
+
+const UNDO_MAX = 100;
+
+export class Drawings {
+  /** @param {() => void} onChange */
+  constructor(onChange) {
+    this.onChange = onChange;
+    this.list = [];
+    this.past = [];
+    this.seq = 0;
+    /** 'cursor' | 'level' | 'trend' | 'rect' */
+    this.tool = 'cursor';
+    /** The one being drawn or moved, shown in place of its stored self. */
+    this.draft = null;
+  }
+
+  #commit(list) {
+    this.past.push(this.list);
+    if (this.past.length > UNDO_MAX) this.past.shift();
+    this.list = list;
+    this.draft = null;
+    this.onChange();
+  }
+
+  setTool(tool) {
+    // The same tool again puts it down.
+    this.tool = tool === this.tool ? 'cursor' : tool;
+    this.draft = null;
+    this.onChange();
+  }
+
+  setDraft(draft) {
+    this.draft = draft;
+    this.onChange();
+  }
+
+  /** Keep a drawing: a new one, or a moved one in place of what it was. */
+  put(drawing) {
+    const moved = this.list.some((d) => d.id === drawing.id);
+    if (moved) this.#commit(this.list.map((d) => (d.id === drawing.id ? drawing : d)));
+    else this.#commit([...this.list, { ...drawing, id: `d${++this.seq}` }]);
+  }
+
+  remove(id) {
+    if (this.list.some((d) => d.id === id)) this.#commit(this.list.filter((d) => d.id !== id));
+  }
+
+  clear() {
+    if (this.list.length) this.#commit([]);
+  }
+
+  undo() {
+    if (!this.past.length) return;
+    this.list = this.past.pop();
+    this.draft = null;
+    this.onChange();
+  }
+
+  /** The same drawings on prices `factor` times as high: the answer shows the real ones. */
+  scale(factor) {
+    const at = (p) => p && { ...p, price: p.price * factor };
+    this.list = this.list.map((d) => ({ ...d, a: at(d.a), b: at(d.b) }));
+    this.past = [];
+    this.draft = null;
+  }
+
+  get(id) {
+    return this.list.find((d) => d.id === id) || null;
+  }
+
+  /** Everything of one kind, with the draft where it belongs. */
+  shown(kind) {
+    const { draft } = this;
+    const list = this.list.filter((d) => d.kind === kind).map((d) => (draft && draft.id === d.id ? draft : d));
+    return draft && draft.kind === kind && !this.get(draft.id) ? [...list, draft] : list;
+  }
+}
+
+/**
+ * A drawing with the part that was grabbed moved from one anchor to another.
+ * `hit` is the primitives' own: an end of a line, a corner of a box (0 top
+ * left, clockwise), or anything else for the whole of it.
+ */
+export function moved(drawing, hit, from, to) {
+  if (drawing.kind === 'level') return { ...drawing, a: to };
+  if (hit.part === 'a' || hit.part === 'b') return { ...drawing, [hit.part]: to };
+  const { a, b } = drawing;
+  if (hit.part === 'corner') {
+    const right = hit.corner === 1 || hit.corner === 2;
+    const bottom = hit.corner >= 2;
+    const fixed = {
+      time: right ? Math.min(a.time, b.time) : Math.max(a.time, b.time),
+      price: bottom ? Math.max(a.price, b.price) : Math.min(a.price, b.price),
+    };
+    return { ...drawing, a: fixed, b: to };
+  }
+  const shift = (p) => ({ time: p.time + to.time - from.time, price: p.price + to.price - from.price });
+  return { ...drawing, a: shift(a), b: shift(b) };
+}

@@ -78,7 +78,8 @@ renderer/
   chart.js              Lightweight Charts v5 wrapper
   replay/, replay.*     bar replay: tape.js (data and cursor), question.js (random pick, codes),
                         clock.js (hidden dates, sessions), panel.js, setup.js, replay.js;
-                        desk.js (trading rules, fills), record.js (results), ticket.js, report.js
+                        desk.js (trading rules, fills), record.js (results), ticket.js, report.js;
+                        drawings.js (list, undo), drawing-layer.js (mouse)
   guide.*, journal.*    shortcuts & tips window (F1), paper-trading journal
   i18n.js, i18n/en.json t(): Chinese key -> English
   datafeed/

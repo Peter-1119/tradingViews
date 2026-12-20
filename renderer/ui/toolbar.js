@@ -508,7 +508,7 @@ export const TOOLS = [
   },
 ];
 
-function icon(name) {
+export function icon(name) {
   return `<svg viewBox="0 0 14 14" width="14" height="14" fill="none"
     stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
     stroke-linejoin="round">${ICONS[name] || CATEGORY_ICONS[name] || ''}</svg>`;

@@ -3,7 +3,8 @@
  *
  * tape.js holds the data and the cursor, question.js picks the stretch,
  * clock.js words the time and panel.js draws; desk.js has the trading rules and
- * the open trade, record.js the results, ticket.js and report.js show them.
+ * the open trade, record.js the results, ticket.js and report.js show them;
+ * drawings.js has the lines and boxes, drawing-layer.js the mouse on them.
  */
 
 import { el } from '../util.js';
@@ -17,6 +18,8 @@ import { Desk, RISKS } from './desk.js';
 import { Record } from './record.js';
 import { Ticket, inR, money } from './ticket.js';
 import { Report } from './report.js';
+import { Drawings } from './drawings.js';
+import { icon } from '../ui/toolbar.js';
 
 const DAY = 86400;
 /** Candles a second while playing. */
@@ -38,6 +41,13 @@ const LAYERS = [
   ['macd', 'MACD'],
   ['boll', t('布林')],
   ['opens', t('開盤線')],
+];
+/** Tool, its key, its name. */
+const TOOLS = [
+  ['cursor', 'Esc', t('游標')],
+  ['level', 'H', t('水平線')],
+  ['trend', 'T', t('趨勢線')],
+  ['rect', 'R', t('矩形')],
 ];
 
 function loadSettings() {
@@ -126,12 +136,18 @@ class Replay {
       b.dataset.id = id;
       return b;
     });
+    this.drawings = new Drawings(() => this.drawDrawings());
+    this.toolBtns = TOOLS.map(([id, key, name]) =>
+      el('button.rp-tool', { type: 'button', title: `${name} (${key})`, html: icon(id), dataset: { id }, onclick: () => this.drawings.setTool(id) })
+    );
+    this.undoBtn = el('button.rp-tool', { type: 'button', title: t('復原 (Ctrl+Z)'), text: '↶', onclick: () => this.drawings.undo() });
+    this.clearBtn = el('button.rp-tool', { type: 'button', title: t('刪除全部繪圖（可以復原）'), text: '✕', onclick: () => this.drawings.clear() });
     this.charts = el('div.rp-charts');
     this.player = el(
       'div.rp-player',
       {},
       el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.layerBtns, this.twoBtn, this.ticketBtn),
-      el('div.rp-main', {}, this.charts, this.ticket.root),
+      el('div.rp-main', {}, el('div.rp-tools', {}, this.toolBtns, el('hr'), this.undoBtn, this.clearBtn), this.charts, this.ticket.root),
       el(
         'footer.rp-foot',
         {},
@@ -206,6 +222,7 @@ class Replay {
     this.desk = new Desk(this.record.equity);
     this.ticket.load(this.desk, [...new Set(this.record.trades.slice(-60).map((x) => x.reason))].slice(-12));
     this.tape = new Tape(this.settings.hidePrice ? disguise(raw, question.start) : raw, question.start);
+    this.drawings = new Drawings(() => this.drawDrawings());
     this.setup.root.hidden = true;
     this.player.hidden = false;
     this.buildPanels();
@@ -222,7 +239,9 @@ class Replay {
     this.desk.ghosts = [];
     this.ticket.draft = null;
     q.revealed = true;
+    const shown = this.tape.price;
     this.tape = new Tape(q.raw, q.start, this.tape.cursor);
+    this.drawings.scale(this.tape.price / shown);
     this.buildPanels();
     this.refresh();
   }
@@ -300,6 +319,17 @@ class Replay {
     }
   }
 
+  drawDrawings() {
+    for (const p of this.panels) if (p.chart) p.drawing.render();
+    this.markTools();
+  }
+
+  markTools() {
+    for (const b of this.toolBtns) b.classList.toggle('is-active', b.dataset.id === this.drawings.tool);
+    this.undoBtn.disabled = !this.drawings.past.length;
+    this.clearBtn.disabled = !this.drawings.list.length;
+  }
+
   /* ------------------------------------------------------------- charts */
 
   buildPanels() {
@@ -324,9 +354,10 @@ class Replay {
     });
     this.focus(Math.min(this.active, count - 1));
     // Loaded once on the page: a chart measures its box when it is made.
-    for (const p of this.panels) p.load(this.tape, this.formatters(), this.settings.layers);
+    for (const p of this.panels) p.load(this.tape, this.formatters(), this.settings.layers, this.drawings);
     this.twoBtn.classList.toggle('is-active', this.settings.two);
     this.markLayers();
+    this.markTools();
   }
 
   /** Counted days until the answer is shown; then null, the chart's own dates. */
@@ -432,14 +463,25 @@ class Replay {
       if (e.code === 'Escape') this.report.close();
       return;
     }
-    if (this.player.hidden || e.ctrlKey || e.metaKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+    if (this.player.hidden || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+    if (e.ctrlKey && e.code === 'KeyZ') {
+      e.preventDefault();
+      this.drawings.undo();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) return;
+    const tool = { KeyH: 'level', KeyT: 'trend', KeyR: 'rect' }[e.code];
     const ids = Object.keys(INTERVALS);
     const digit = /^Digit([1-9])$/.exec(e.code);
     if (e.code === 'Space') this.toggle();
     else if (e.code === 'ArrowRight') this.move(1, e.shiftKey ? STEP : undefined);
     else if (e.code === 'ArrowLeft') this.move(-1, e.shiftKey ? STEP : undefined);
     else if (e.altKey && e.code === 'KeyR') this.panels.forEach((p) => p.resetView());
-    else if (!e.altKey && e.code === 'KeyN' && !e.repeat) this.start('');
+    else if (!e.altKey && tool) {
+      if (!e.repeat) this.drawings.setTool(tool);
+    } else if (e.code === 'Escape') {
+      if (this.drawings.tool !== 'cursor') this.drawings.setTool('cursor');
+    } else if (!e.altKey && e.code === 'KeyN' && !e.repeat) this.start('');
     else if (!e.altKey && digit && ids[digit[1] - 1]) this.panels[this.active].setInterval(ids[digit[1] - 1]);
     else return;
     e.preventDefault();

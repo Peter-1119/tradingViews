@@ -39,7 +39,8 @@ export class OrderLines {
       if (price > 0) onDrag(this.drag, price, done);
     };
     this.onDown = (e) => {
-      const hit = e.button === 0 && near(e);
+      // A drawing tool in hand comes first.
+      const hit = e.button === 0 && !box.classList.contains('is-drawing') && near(e);
       if (!hit) return;
       this.drag = hit.id;
       // Before the chart sees it, or it pans along.

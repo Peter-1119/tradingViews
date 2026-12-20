@@ -149,6 +149,7 @@ function sections(prefs) {
         { keys: ['←', '/', '→'], what: t('復盤時退一根／走一根'), where: t('復盤視窗；加 Shift 一次走 5 分') },
         { keys: ['1', '…', '5'], what: t('復盤時切換週期'), where: t('復盤視窗') },
         { keys: ['N'], what: t('復盤時抽下一題'), where: t('復盤視窗') },
+        { keys: ['H', '/', 'T', '/', 'R'], what: t('復盤時畫水平線／趨勢線／矩形'), where: t('復盤視窗；按住 Ctrl 吸附 K 棒') },
       ],
     },
   ];
