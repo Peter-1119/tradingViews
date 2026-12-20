@@ -6,6 +6,7 @@
 
 import { el } from '../util.js';
 import { CardChart } from '../chart.js';
+import { periodStart } from '../sessions.js';
 import { openPrices } from './clock.js';
 import { OpensPrimitive } from './opens-primitive.js';
 import { OrderLines } from './order-lines.js';
@@ -66,7 +67,7 @@ export class Panel {
     this.chart.onVisibleRangeChange(() => this.extend());
   }
 
-  /** {volume, rsi, macd, boll, opens, levels}, all booleans. */
+  /** {volume, rsi, macd, boll, opens, levels}, all booleans; openAnchor and openSet are for `levels`. */
   setLayers(layers) {
     this.layers = layers;
     if (!this.chart) return;
@@ -81,12 +82,12 @@ export class Panel {
     this.markOpens();
   }
 
-  /** The day's, week's and month's opens: others only on another day. */
+  /** The opens of days, weeks and months: others only on another day. */
   markOpens() {
-    const day = this.layers.levels ? Math.floor((this.tape.now - 300) / 86400) : 0;
+    const day = this.layers.levels ? periodStart('D', this.layers.openAnchor, (this.tape.now - 300) * 1000) : 0;
     if (day === this.openDay) return;
     this.openDay = day;
-    this.chart.setPeriodLevels(day ? openPrices(this.tape) : []);
+    this.chart.setPeriodLevels(day ? openPrices(this.tape, this.layers) : []);
   }
 
   setInterval(interval) {

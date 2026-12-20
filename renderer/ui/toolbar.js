@@ -255,7 +255,7 @@ export const TOOLS = [
     // the boundary above them.
     menu: [
       { value: 'off', label: t('關閉') },
-      ...['utc', 'ny', 'nyse', 'london', 'lse'].map((value) => ({ value, label: () => anchorLabel(value) })),
+      ...['utc', 'ny', 'nyse', 'london', 'lse'].map((value) => ({ value, label: (at) => anchorLabel(value, at) })),
       { heading: t('日開（最近 7 天）') },
       {
         group: 'o',
@@ -513,6 +513,9 @@ export function icon(name) {
     stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
     stroke-linejoin="round">${ICONS[name] || CATEGORY_ICONS[name] || ''}</svg>`;
 }
+
+/** The choices of opens, for the replay to offer the same. */
+export const OPENS_MENU = TOOLS.find((tool) => tool.id === 'opens').menu;
 
 export class Toolbar {
   /**

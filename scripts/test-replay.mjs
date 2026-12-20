@@ -294,13 +294,18 @@ await t('tape: older history put in front changes nothing already shown, and joi
 await t('opens: the day, week and month of the last bar shown, changing with the first bar of a day', () => {
   const from = utc(2024, 0, 25);
   const tape = new Tape(packed(from, 12 * 288), utc(2024, 1, 1)); // Thursday the 1st
-  const opens = () => Object.fromEntries(openPrices(tape).map((l) => [l.id, l.time]));
+  const usual = { openAnchor: 'utc', openSet: ['D0', 'W0', 'M0'] };
+  const opens = () => Object.fromEntries(openPrices(tape, usual).map((l) => [l.id, l.time]));
   const day = (n) => utc(2024, 0, n);
   assert.equal(opens()['D-open'], day(31), 'at midnight sharp the last bar is still yesterday\'s');
   assert.equal(opens()['M-open'], undefined, 'January 1st is not held');
   tape.step(300);
   assert.deepEqual(opens(), { 'D-open': day(32), 'W-open': day(29), 'M-open': day(32) });
-  assert.equal(openPrices(tape)[0].price, tape.bars(300, 1)[0].open);
+  assert.equal(openPrices(tape, usual)[0].price, tape.bars(300, 1)[0].open);
+  const times = (openAnchor, openSet) => openPrices(tape, { openAnchor, openSet }).map((l) => l.time);
+  assert.deepEqual(times('utc', ['D0', 'D3', 'D6', 'W1']), [day(32), day(29), day(26)], 'the Monday before is older than the history');
+  assert.deepEqual(times('nyse', ['D0', 'D1']), [day(31) + 14.5 * 3600, day(30) + 14.5 * 3600], 'New York opens at 14:30 in winter');
+  assert.deepEqual(times('utc', []), []);
 });
 
 await t('drawings: an end of a retracement moves alone', () => {

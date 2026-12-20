@@ -18,6 +18,8 @@ import { Desk } from './desk.js';
 import { Record } from './record.js';
 import { Ticket, inR, money } from './ticket.js';
 import { Report, capitalRow } from './report.js';
+import { OpensMenu } from './opens-menu.js';
+import { OPEN_DEFAULT } from '../sessions.js';
 import { Drawings } from './drawings.js';
 import { icon } from '../ui/toolbar.js';
 
@@ -42,7 +44,7 @@ const DEFAULTS = {
   /** Parts to leave in, the share of each but the last in %, and the stop to break-even after TP1. */
   takes: { count: 1, shares: { 2: [50], 3: [40, 30] }, even: false },
   ticket: true,
-  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true, levels: true },
+  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true, levels: true, openAnchor: 'utc', openSet: [...OPEN_DEFAULT] },
 };
 const LAYERS = [
   ['volume', t('成交量')],
@@ -50,7 +52,7 @@ const LAYERS = [
   ['macd', 'MACD'],
   ['boll', t('布林')],
   ['opens', t('開盤線'), t('亞洲、倫敦、美股的開盤時間')],
-  ['levels', t('開盤價'), t('日開、週開、月開的價位（UTC）')],
+  ['levels', t('開盤價'), t('日開、週開、月開的價位；按右鍵或 ▾ 選要畫哪幾條')],
 ];
 /** Tool, its key, its name. */
 const TOOLS = [
@@ -137,12 +139,27 @@ class Replay {
     });
     this.layerBtns = LAYERS.map(([id, text, title = '']) => {
       const b = button(text, title, () => {
-        this.settings.layers[id] = !this.settings.layers[id];
+        const { layers } = this.settings;
+        layers[id] = !layers[id];
+        // Back on with nothing picked: the usual ones rather than nothing.
+        if (id === 'levels' && !layers.openSet.length) layers.openSet = [...OPEN_DEFAULT];
         this.save();
         this.applyLayers();
       });
       b.dataset.id = id;
       return b;
+    });
+    this.opensMenu = new OpensMenu({
+      layers: this.settings.layers,
+      now: () => this.tape.now * 1000,
+      onChange: () => {
+        this.save();
+        this.applyLayers();
+      },
+    });
+    this.layerBtns.find((b) => b.dataset.id === 'levels').addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.opensMenu.toggle();
     });
     this.drawings = new Drawings(() => this.drawDrawings());
     this.toolBtns = TOOLS.map(([id, key, name]) =>
@@ -154,7 +171,7 @@ class Replay {
     this.player = el(
       'div.rp-player',
       {},
-      el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.dateBtn, this.layerBtns, this.twoBtn, this.ticketBtn),
+      el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.dateBtn, this.layerBtns, this.opensMenu.root, this.twoBtn, this.ticketBtn),
       el('div.rp-main', {}, el('div.rp-tools', {}, this.toolBtns, el('hr'), this.undoBtn, this.clearBtn), this.charts, this.ticket.root),
       el(
         'footer.rp-foot',

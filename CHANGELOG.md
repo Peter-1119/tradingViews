@@ -6,7 +6,7 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
-- **Opens and Fibonacci in the bar replay**: the prices the day, week and month opened at, and a Fibonacci tool (F) that also shows levels past the swing, for new highs.
+- **Opens and Fibonacci in the bar replay**: the prices the day, week and month opened at, up to 7 days, 4 weeks and 3 months back and by the clock you choose, as on the cards; and a Fibonacci tool (F) that also shows levels past the swing, for new highs.
 - **Dates and all of the history in the bar replay**: the date is shown, with a button to hide it, and scrolling back loads older candles down to the symbol's first day.
 - **A date range for the bar replay**: draw questions only from a year, or from days picked on a calendar.
 - **Capital and position size in the bar replay**: enter what the whole position is worth in U, and see what the stop would lose.

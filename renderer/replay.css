@@ -358,6 +358,50 @@ input {
   background: #18202e;
 }
 
+.rp-drop {
+  position: relative;
+  margin-left: -6px;
+}
+
+.rp-more {
+  padding-inline: 6px;
+}
+
+.rp-opens {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 8;
+  display: grid;
+  gap: 4px;
+  width: 320px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #18202e;
+}
+
+.rp-opens[hidden] {
+  display: none;
+}
+
+.rp-opens > .rp-btn {
+  padding-block: 3px;
+  text-align: left;
+}
+
+.rp-opens p {
+  margin: 6px 0 0;
+}
+
+.rp-opens .rp-years {
+  margin: 0;
+}
+
+.rp-opens .rp-years .rp-btn {
+  padding: 3px 7px;
+}
+
 .rp-swatch {
   width: 18px;
   height: 18px;

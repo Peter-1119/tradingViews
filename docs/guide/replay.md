@@ -48,7 +48,7 @@ Levels, trend lines, boxes and Fibonacci retracements are to the left of the cha
 
 Drag a Fibonacci retracement from the start of the swing to its end. Besides the retracements it shows −27.2%, −61.8% and −100% past the end, for a new high or low with no earlier price to go by. Hold `Ctrl` to pin it to the exact high and low.
 
-**Opens** above the charts draws the prices the day, the week and the month opened at (UTC); one out of view is named at the edge. **Session lines** are another thing: the times Asia, London and New York open.
+**Opens** above the charts draws the prices the day, the week and the month opened at; one out of view is named at the edge. Right-click it, or press **▾** beside it, to choose as on the cards: the last 7 days, 4 weeks and 3 months, and whose clock the day starts by (UTC unless changed). **Session lines** are another thing: the times Asia, London and New York open.
 
 On reveal the drawings move to the real prices with the candles. They are cleared with the question and never reach the cards.
 

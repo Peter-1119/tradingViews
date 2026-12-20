@@ -5,7 +5,7 @@
  */
 
 import { t, locale } from '../i18n.js';
-import { periodStart, periodLevels, OPEN_DEFAULT } from '../sessions.js';
+import { periodStart, periodLevels, openSetStart, barsIntervalFor } from '../sessions.js';
 import { isOpenDay } from './question.js';
 
 /** The markets' hours in their own clocks; holidays are not modelled, as in sessions.js. */
@@ -35,11 +35,17 @@ export function opensBetween(fromSec, toSec) {
   return out.sort((a, b) => a.time - b.time);
 }
 
-/** The prices the day, the week and the month of a tape's last bar opened at (UTC), as CardChart's setPeriodLevels takes them. */
-export function openPrices(tape) {
+/**
+ * The opens chosen (sessions.js's OPEN_KEYS), counted back from a tape's last
+ * bar, as CardChart's setPeriodLevels takes them. One older than the tape's
+ * history is left out.
+ */
+export function openPrices(tape, { openAnchor: anchor, openSet }) {
+  if (!openSet.length) return [];
   const now = (tape.now - 300) * 1000;
-  // Two days over the longest month.
-  return periodLevels(tape.bars(3600, 33 * 24), { anchor: 'utc', periods: [], openSet: OPEN_DEFAULT, now });
+  const sec = barsIntervalFor(anchor) === '30m' ? 1800 : 3600;
+  const count = Math.ceil((now - openSetStart(openSet, anchor, now)) / 1000 / sec) + 1;
+  return periodLevels(tape.bars(sec, count), { anchor, periods: [], openSet, now });
 }
 
 const cache = new Map();
