@@ -1,0 +1,345 @@
+// The replay's data and rules: archive parsing, the download ledger, the tape
+// that must never show the future, and the question codes. No network.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
+import { Tape, disguise, FIELDS, STEP } from '../renderer/replay/tape.js';
+import { pick, encode, decode, isOpenDay, MIN_LOOKBACK, AHEAD } from '../renderer/replay/question.js';
+import { hiddenDates, opensBetween, marketsOpen, newYorkTime } from '../renderer/replay/clock.js';
+
+const require = createRequire(import.meta.url);
+require.cache[require.resolve('electron')] = { exports: { app: { getPath: () => os.tmpdir() } } };
+const store = require('../main/bar-store.js');
+const { unzipFirst, parseKlines } = require('../main/replay/archive.js');
+const { createHistory, coverage, monthsBetween, readSpan, status, SYMBOLS } = require('../main/replay/history.js');
+
+const DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-'));
+store._setRoot(DIR);
+
+let pass = 0;
+let fail = 0;
+async function t(name, fn) {
+  try {
+    await fn();
+    console.log('  ok   ' + name);
+    pass++;
+  } catch (e) {
+    console.log('  FAIL ' + name + '\n       ' + e.message);
+    fail++;
+  }
+}
+const utc = (...a) => Date.UTC(...a) / 1000;
+
+/* ------------------------------------------------------------- fixtures */
+
+function zip(text, { damage = false } = {}) {
+  const raw = Buffer.from(text);
+  const body = zlib.deflateRawSync(raw);
+  const crc = zlib.crc32(raw) ^ (damage ? 1 : 0);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(5, 26);
+  const dir = Buffer.alloc(46);
+  dir.writeUInt32LE(0x02014b50, 0);
+  dir.writeUInt16LE(8, 10);
+  dir.writeUInt32LE(crc >>> 0, 16);
+  dir.writeUInt32LE(body.length, 20);
+  dir.writeUInt32LE(raw.length, 24);
+  dir.writeUInt16LE(5, 28);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt32LE(30 + 5 + body.length, 16);
+  return Buffer.concat([local, Buffer.from('a.csv'), body, dir, Buffer.from('a.csv'), end]);
+}
+const price = (sec) => 100 + Math.sin(sec / 7000) * 10 + (sec % 86400) / 86400;
+const row = (sec) => [sec * 1000, price(sec), price(sec) + 2, price(sec) - 2, price(sec) + 1, 10, sec * 1000 + 299999, 1000, 5, 4, 400, 0];
+function packed(from, count, f = row) {
+  const out = new Float64Array(count * FIELDS);
+  for (let i = 0; i < count; i++) {
+    const r = f(from + i * STEP, i);
+    out.set([r[0] / 1000, r[1], r[2], r[3], r[4], r[5], r[9], r[7]], i * FIELDS);
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------- archive */
+
+await t('a zip is unpacked, and a damaged one refused', () => {
+  assert.equal(unzipFirst(zip('hello\n')).toString(), 'hello\n');
+  assert.throws(() => unzipFirst(zip('hello\n', { damage: true })), /checksum/);
+  assert.throws(() => unzipFirst(Buffer.from('<html>not a zip</html>..........')), /not a zip/);
+});
+
+await t('klines parse with and without a header, in ms or microseconds; bad rows are dropped', () => {
+  const at = utc(2024, 5, 1);
+  const good = row(at).join(',');
+  const micro = [row(at + 300)[0] * 1000, ...row(at + 300).slice(1)].join(',');
+  const offGrid = row(at + 7).join(',');
+  const bars = parseKlines(`open_time,open,high\n${good}\n${micro}\n${offGrid}\n`, 300);
+  assert.deepEqual(bars.map((b) => b.time), [at, at + 300]);
+  assert.equal(bars[0].buyVolume, 4);
+  assert.equal(bars[0].quoteVolume, 1000);
+});
+
+/* ------------------------------------------------------------ bar store */
+
+await t('a packed read matches the object read, across months and at both edges', () => {
+  const from = utc(2024, 0, 31, 22);
+  const bars = parseKlines(Array.from({ length: 60 }, (_, i) => row(from + i * 300).join(',')).join('\n'), 300);
+  store.write('RAWUSDT', '5m', bars, 'perp');
+  const a = from + 5 * 300;
+  const b = from + 40 * 300;
+  const raw = store.readRaw('RAWUSDT', '5m', a, b, 'perp');
+  const objects = store.read('RAWUSDT', '5m', a, b, 'perp');
+  assert.equal(raw.length / FIELDS, 36);
+  assert.deepEqual(objects.map((x) => x.time), Array.from({ length: 36 }, (_, i) => raw[i * FIELDS]));
+  assert.equal(raw[4], objects[0].close);
+  assert.equal(store.read('RAWUSDT', '5m', 0, 1e12, 'perp').length, 60, 'open bounds read everything');
+});
+
+/* -------------------------------------------------------------- history */
+
+/** A pretend Binance: listed `listing`, archive files for the months in `archived`. */
+function exchange({ listing, now, archived, failing = new Set() }) {
+  const calls = [];
+  const fetch = async (url) => {
+    calls.push(url);
+    const reply = (body, statusCode = 200) => ({
+      ok: statusCode === 200,
+      status: statusCode,
+      headers: { get: () => '10' },
+      json: async () => body,
+      arrayBuffer: async () => body,
+    });
+    const zipMonth = /-5m-(\d{4}-\d\d)\.zip$/.exec(url);
+    if (zipMonth) {
+      const m = zipMonth[1];
+      if (failing.has(m)) return reply(null, 500);
+      if (!archived.has(m)) return reply(null, 404);
+      const a = Date.parse(`${m}-01T00:00:00Z`) / 1000;
+      const lines = [];
+      for (let s = a; new Date(s * 1000).toISOString().startsWith(m); s += 300) lines.push(row(s).join(','));
+      return reply(zip(lines.join('\n')));
+    }
+    const q = new URL(url).searchParams;
+    const start = Math.max(listing, Math.ceil(Number(q.get('startTime')) / 300000) * 300);
+    const end = Math.min(Number(q.get('endTime') || Infinity) / 1000, now());
+    const rows = [];
+    for (let s = start; s <= end && rows.length < Number(q.get('limit')); s += 300) rows.push(row(s));
+    return reply(rows);
+  };
+  return { fetch, calls };
+}
+
+const LISTING = utc(2024, 0, 20, 7, 45);
+let clock = utc(2024, 3, 3, 12, 2) * 1000;
+
+await t('history: listing month and current month from the API, whole ones from the archive', async () => {
+  const x = exchange({ listing: LISTING, now: () => clock / 1000, archived: new Set(['2024-02', '2024-03']) });
+  const seen = [];
+  const range = await createHistory({ fetch: x.fetch, now: () => clock }).ensure('ETHUSDT', { onProgress: (p) => seen.push(p) });
+  assert.deepEqual(range, { from: LISTING, to: utc(2024, 3, 3, 11, 55) }, 'the forming 12:00 bar is not kept');
+  const raw = readSpan('ETHUSDT', range.from, range.to);
+  assert.equal(raw.length / FIELDS, (range.to - range.from) / 300 + 1, 'no holes');
+  assert.equal(x.calls.filter((u) => u.endsWith('.zip')).length, 3);
+  assert.deepEqual(seen.at(-1), { done: 4, total: 4 });
+});
+
+await t('history: a second run asks only for what is new', async () => {
+  clock += 3600_000;
+  const x = exchange({ listing: LISTING, now: () => clock / 1000, archived: new Set() });
+  const range = await createHistory({ fetch: x.fetch, now: () => clock }).ensure('ETHUSDT');
+  assert.equal(x.calls.length, 1);
+  assert.match(x.calls[0], new RegExp(`startTime=${utc(2024, 3, 3, 12) * 1000}&`));
+  assert.equal(range.to, utc(2024, 3, 3, 12, 55));
+});
+
+await t('history: a month the cards already hold in full is not downloaded', async () => {
+  const bars = [];
+  for (let s = utc(2024, 1, 1); s < utc(2024, 2, 1); s += 300) bars.push(...parseKlines(row(s).join(','), 300));
+  store.write('BTCUSDT', '5m', bars, 'perp');
+  const x = exchange({ listing: LISTING, now: () => clock / 1000, archived: new Set(['2024-02', '2024-03']) });
+  await createHistory({ fetch: x.fetch, now: () => clock }).ensure('BTCUSDT');
+  assert.ok(!x.calls.some((u) => u.includes('2024-02')), 'February was there');
+});
+
+await t('history: a failure keeps what is done, covers no gap, and the next run finishes', async () => {
+  const months = new Set(['2024-02', '2024-03']);
+  const bad = exchange({ listing: LISTING, now: () => clock / 1000, archived: months, failing: new Set(['2024-02']) });
+  await assert.rejects(createHistory({ fetch: bad.fetch, now: () => clock }).ensure('SOLUSDT'), /500/);
+  const held = status('SOLUSDT').range;
+  assert.ok(!held || held.to < utc(2024, 1, 1), 'nothing past the missing month is offered');
+  const good = exchange({ listing: LISTING, now: () => clock / 1000, archived: months });
+  const range = await createHistory({ fetch: good.fetch, now: () => clock }).ensure('SOLUSDT');
+  assert.deepEqual([range.from, range.to], [LISTING, utc(2024, 3, 3, 12, 55)]);
+});
+
+await t('months and coverage: year ends, and an unknown listing', () => {
+  assert.deepEqual(monthsBetween(utc(2023, 10, 5), utc(2024, 1, 1)), ['2023-11', '2023-12', '2024-01', '2024-02']);
+  assert.equal(coverage({ listing: 0, months: {}, tail: 0 }), null);
+});
+
+/* ----------------------------------------------------------------- tape */
+
+const T0 = utc(2024, 5, 3);
+const SPAN = 5 * 288;
+const START = T0 + 2 * 86400 + 9 * 3600 + 600;
+const INTERVALS = [300, 900, 3600, 14400, 86400];
+
+await t('tape: nothing it returns depends on a bar after the cursor', () => {
+  const honest = packed(T0, SPAN);
+  const poisoned = honest.slice();
+  const a = new Tape(honest, START);
+  const cut = a.cursor + 1 + 40;
+  for (let i = cut * FIELDS; i < poisoned.length; i++) if (i % FIELDS) poisoned[i] = 1e9;
+  const b = new Tape(poisoned, START);
+  for (let k = 0; k <= 40; k++) {
+    for (const sec of INTERVALS) {
+      const bars = b.bars(sec, 5000);
+      assert.deepEqual(bars, a.bars(sec, 5000));
+      assert.ok(bars.every((x) => x.high < 1e6 && x.time + (sec === 300 ? 300 : 0) <= b.now), 'no future bar');
+    }
+    assert.equal(b.price, a.price);
+    a.step();
+    b.step();
+  }
+});
+
+await t('tape: the replay opens on the bar that has just closed', () => {
+  const tape = new Tape(packed(T0, SPAN), START);
+  assert.equal(tape.now, START);
+  assert.equal(tape.bars(300, 10).length, 10);
+  assert.equal(tape.bars(300, 10).at(-1).time, START - 300);
+});
+
+await t('tape: a long candle is half-formed until its time, then closed', () => {
+  const tape = new Tape(packed(T0, SPAN), START); // 09:10
+  const hour = () => tape.bars(3600, 1)[0];
+  assert.equal(hour().closed, false);
+  assert.equal(hour().volume, 20, 'two 5m bars so far');
+  assert.equal(tape.step(3600), 10);
+  assert.equal(tape.now % 3600, 0);
+  assert.equal(hour().closed, true);
+  assert.equal(hour().volume, 120);
+  assert.equal(tape.step(3600), 12, 'then a whole hour at a time');
+});
+
+await t('tape: the changed candles rebuild the same chart as a full redraw', () => {
+  const tape = new Tape(packed(T0, SPAN), START);
+  for (const sec of INTERVALS) {
+    const shown = new Map(tape.bars(sec, 5000).map((b) => [b.time, b]));
+    for (const move of [300, 3600, 900, 14400]) {
+      const before = tape.cursor;
+      tape.step(move);
+      for (const b of tape.barsSince(sec, before)) shown.set(b.time, b);
+      assert.deepEqual([...shown.values()], tape.bars(sec, 5000));
+    }
+  }
+});
+
+await t('tape: back undoes a step, stops at the start, and the end stops too', () => {
+  const tape = new Tape(packed(T0, SPAN), START);
+  tape.step(3600);
+  const at = tape.now;
+  tape.step(3600);
+  tape.back(3600);
+  assert.equal(tape.now, at);
+  for (let i = 0; i < 5; i++) tape.back(14400);
+  assert.equal(tape.now, START);
+  assert.equal(tape.back(), 0);
+  while (!tape.ended) tape.step(86400);
+  assert.equal(tape.step(), 0);
+});
+
+await t('tape: an outage in the data does not stall it', () => {
+  const whole = packed(T0, SPAN);
+  const i = new Tape(whole, START).cursor;
+  const holed = new Float64Array(whole.length - 30 * FIELDS);
+  holed.set(whole.subarray(0, (i + 1) * FIELDS));
+  holed.set(whole.subarray((i + 31) * FIELDS), (i + 1) * FIELDS);
+  const tape = new Tape(holed, START);
+  assert.equal(tape.step(), 1);
+  assert.equal(tape.now, START + 31 * 300);
+});
+
+await t('disguise: starts at 1,000, keeps every ratio, ignores the future, leaves the original', () => {
+  const raw = packed(T0, SPAN);
+  const copy = raw.slice();
+  const d = disguise(raw, START);
+  const tape = new Tape(d, START);
+  assert.ok(Math.abs(tape.price - 1000) < 1e-9);
+  assert.ok(Math.abs(d[4] / d[FIELDS + 4] - raw[4] / raw[FIELDS + 4]) < 1e-12);
+  assert.deepEqual(raw, copy);
+  const later = raw.slice();
+  for (let i = (tape.cursor + 1) * FIELDS; i < later.length; i++) if (i % FIELDS) later[i] *= 7;
+  assert.deepEqual(disguise(later, START).slice(0, (tape.cursor + 1) * FIELDS), d.slice(0, (tape.cursor + 1) * FIELDS));
+});
+
+/* ------------------------------------------------------------ questions */
+
+const RANGE = { from: utc(2020, 0, 1), to: utc(2026, 11, 1) };
+let seed = 7;
+const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+
+await t('question: always on the grid, with history before and room after', () => {
+  const sources = [{ symbol: 'BTCUSDT', range: RANGE }, { symbol: 'ETHUSDT', range: { from: utc(2023, 0, 1), to: RANGE.to } }, { symbol: 'SOLUSDT', range: null }];
+  const counts = { BTCUSDT: 0, ETHUSDT: 0 };
+  for (let i = 0; i < 4000; i++) {
+    const q = pick(sources, { random });
+    const { range } = sources.find((s) => s.symbol === q.symbol);
+    assert.equal(q.start % STEP, 0);
+    assert.ok(q.start >= range.from + MIN_LOOKBACK && q.start + AHEAD <= range.to);
+    counts[q.symbol]++;
+  }
+  assert.ok(counts.BTCUSDT > counts.ETHUSDT * 1.4, 'more history, more questions');
+  assert.equal(pick([{ symbol: 'BTCUSDT', range: { from: 0, to: 86400 * 80 } }], { random }), null);
+});
+
+await t('question: session starts land 30 minutes before the open, on both sides of daylight saving', () => {
+  const clockIn = (zone, sec) => new Date(sec * 1000).toLocaleString('en-GB', { timeZone: zone, weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  for (let i = 0; i < 300; i++) {
+    assert.match(clockIn('America/New_York', pick([{ symbol: 'BTCUSDT', range: RANGE }], { start: 'newyork', random }).start), /^(Mon|Tue|Wed|Thu|Fri).* 09:00$/);
+    assert.match(clockIn('Europe/London', pick([{ symbol: 'BTCUSDT', range: RANGE }], { start: 'london', random }).start), /^(Mon|Tue|Wed|Thu|Fri).* 07:30$/);
+    assert.match(clockIn('Asia/Taipei', pick([{ symbol: 'BTCUSDT', range: RANGE }], { start: 'asia', random }).start), / 07:30$/);
+  }
+  assert.equal(isOpenDay('nyse', utc(2026, 11, 20, 14, 30)), false, 'a Sunday');
+});
+
+await t('question: a code brings back the same question, and rubbish brings none', () => {
+  for (let i = 0; i < 2000; i++) {
+    const q = { symbol: SYMBOLS[i % SYMBOLS.length], start: Math.floor((RANGE.from + random() * (RANGE.to - RANGE.from)) / STEP) * STEP };
+    const code = encode(q, SYMBOLS);
+    assert.match(code, /^[0-9A-Z]{7}$/);
+    assert.deepEqual(decode(` ${code.toLowerCase()} `, SYMBOLS), q);
+  }
+  for (const bad of ['', 'abc', 'ZZZZZZZ', '!!!!!!!', null]) assert.equal(decode(bad, SYMBOLS), null);
+});
+
+/* ---------------------------------------------------------------- clock */
+
+await t('clock: the hour and weekday are true and the date is only counted', () => {
+  const start = utc(2024, 2, 14, 13); // Thu 21:00 Taipei
+  const f = hiddenDates(start, 'Asia/Taipei');
+  assert.match(f.crosshair(start), /^D\+0 .*四 21:00$/);
+  assert.match(f.crosshair(start + 4 * 3600), /^D\+1 .*五 01:00$/);
+  assert.match(f.tickMark(start - 86400, 2), /^D−1 .*三$/);
+  for (const type of [0, 1, 2, 3]) assert.doesNotMatch(f.tickMark(start, type), /2024|3月|14/);
+});
+
+await t('clock: opens and market hours follow daylight saving and skip the weekend', () => {
+  const summer = opensBetween(utc(2024, 6, 1) - 1, utc(2024, 6, 2) - 1); // a Monday
+  assert.deepEqual(summer.map((o) => o.time), [utc(2024, 6, 1), utc(2024, 6, 1, 7), utc(2024, 6, 1, 13, 30)]);
+  const winter = opensBetween(utc(2024, 0, 8) - 1, utc(2024, 0, 9) - 1);
+  assert.deepEqual(winter.map((o) => o.time), [utc(2024, 0, 8), utc(2024, 0, 8, 8), utc(2024, 0, 8, 14, 30)]);
+  assert.equal(opensBetween(utc(2024, 6, 6) - 1, utc(2024, 6, 7) - 1).length, 1, 'Saturday: the crypto day only');
+  assert.equal(marketsOpen(utc(2024, 6, 1, 14)).length, 2, 'London and New York overlap');
+  assert.equal(marketsOpen(utc(2024, 6, 6, 14)).length, 0);
+  assert.equal(newYorkTime(utc(2024, 6, 1, 13, 30)), '09:30');
+});
+
+fs.rmSync(DIR, { recursive: true, force: true });
+console.log(`replay: ${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

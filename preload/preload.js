@@ -96,6 +96,17 @@ const api = {
   barCacheStats: () => ipcRenderer.invoke('bars:stats'),
   clearBarCache: (symbol) => ipcRenderer.invoke('bars:clear', symbol),
 
+  /* --------------------------------------------------------- replay */
+  replay: {
+    open: () => ipcRenderer.invoke('replay:open'),
+    status: () => ipcRenderer.invoke('replay:status'),
+    download: (symbol) => ipcRenderer.invoke('replay:download', { symbol }),
+    cancel: (symbol) => ipcRenderer.invoke('replay:cancel', { symbol }),
+    /** 5m bars in [from, to] (seconds), packed eight float64 a bar (main/bar-store.js). */
+    bars: (symbol, from, to) => ipcRenderer.invoke('replay:bars', { symbol, from, to }),
+    onProgress: (cb) => on('replay:progress', cb),
+  },
+
   /* ------------------------------------------------------- datafeed */
   datafeed: {
     call: (market, method, args) => ipcRenderer.invoke('datafeed:call', { market, method, args }),

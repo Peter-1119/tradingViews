@@ -34,6 +34,7 @@ const trading = require('./trading/service');
 const paper = require('./trading/paper');
 const secureDns = require('./secure-dns');
 const drawingFile = require('./drawing-file');
+const replay = require('./replay');
 
 // A resting order filled or a TP/SL went off: say so on the desktop too.
 trading.onFill((batch) => alerts.fireFill(batch));
@@ -693,6 +694,10 @@ ipcMain.handle('bars:replace', (_event, { market, symbol, interval, from, to, ba
 ipcMain.handle('bars:stats', () => barStore.stats());
 
 ipcMain.handle('bars:clear', (_event, symbol) => barStore.clear(symbol));
+
+/* --------------------------------------------------------- IPC: replay */
+
+replay.register({ windows });
 
 /* ------------------------------------------------- IPC: footprint cache */
 

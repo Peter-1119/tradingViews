@@ -20,6 +20,7 @@ How to use each feature.
 | [Alerts](guide/alerts.md) | Price, volume and range alerts, and how notifications reach you while gaming |
 | [Trading](guide/trading.md) | Binance perpetuals: setup, the order ticket, TP / SL, dragging orders, reversing |
 | [Paper trading](guide/paper-trading.md) | The local practice account, how fills and costs are computed, the journal |
+| [Bar replay](guide/replay.md) | A random stretch of history, played candle by candle: downloads, hidden dates, question codes |
 | [Cards & windows](guide/windows.md) | Float and Board, mini chart and ticker, click-through, settings, shortcuts, limitations |
 
 ## Design

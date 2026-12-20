@@ -61,6 +61,7 @@ main/                   Electron main process
   alerts.js             alert delivery: card glow, Windows notification, taskbar flash
   bar-store.js          bar cache: fixed-width binary, chunked by time
   footprint-store.js    footprint cache: one gzip member per minute, last 12 hours
+  replay/               bar replay: archive.js (zip, CSV), history.js (download ledger), index.js (IPC)
   trading/
     rules.js            signing, rounding to exchange rules, liquidation estimate
     client.js           Binance futures REST client
@@ -75,6 +76,8 @@ renderer/
   card.*, board.*       Float-mode card page, Board-mode page
   cardview.js           the card component, shared by both modes
   chart.js              Lightweight Charts v5 wrapper
+  replay/, replay.*     bar replay: tape.js (data and cursor), question.js (random pick, codes),
+                        clock.js (hidden dates, sessions), panel.js, setup.js, replay.js
   guide.*, journal.*    shortcuts & tips window (F1), paper-trading journal
   i18n.js, i18n/en.json t(): Chinese key -> English
   datafeed/
@@ -113,4 +116,4 @@ To chart Taiwan or US stocks from another source, write a second implementation 
 
 ## Tests
 
-`npm test` runs eleven suites in `scripts/test-*.mjs`, covering among others disconnect / reconnect / backfill, the bar cache, trading rules and rounding, the paper engine, thin-volume ranking, the footprint, RSI / MACD against full recomputes, CVD, the long / short ratio, order flow, order walls and price alerts. None of them touch the network or a real account. `npm run check` is the syntax check of the whole tree plus the i18n check.
+`npm test` runs the suites in `scripts/test-*.mjs`, covering among others disconnect / reconnect / backfill, the bar cache, trading rules and rounding, the paper engine, thin-volume ranking, the footprint, RSI / MACD against full recomputes, CVD, the long / short ratio, order flow, order walls and price alerts. None of them touch the network or a real account. `npm run check` is the syntax check of the whole tree plus the i18n check.

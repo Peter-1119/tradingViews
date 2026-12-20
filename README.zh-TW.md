@@ -58,7 +58,7 @@ npm run dist      # 打包成 Windows 安裝檔 + 免安裝版 -> release/
 
 | | |
 | --- | --- |
-| **使用手冊** | [看盤基本操作](docs/guide/chart.zh-TW.md) · [幣種與市場](docs/guide/markets.zh-TW.md) · [畫圖](docs/guide/drawing.zh-TW.md) · [關鍵價位與成交量分布](docs/guide/levels.zh-TW.md) · [訂單流](docs/guide/order-flow.zh-TW.md) · [提醒](docs/guide/alerts.zh-TW.md) · [下單](docs/guide/trading.zh-TW.md) · [模擬交易](docs/guide/paper-trading.zh-TW.md) · [卡片與視窗](docs/guide/windows.zh-TW.md) |
+| **使用手冊** | [看盤基本操作](docs/guide/chart.zh-TW.md) · [幣種與市場](docs/guide/markets.zh-TW.md) · [畫圖](docs/guide/drawing.zh-TW.md) · [關鍵價位與成交量分布](docs/guide/levels.zh-TW.md) · [訂單流](docs/guide/order-flow.zh-TW.md) · [提醒](docs/guide/alerts.zh-TW.md) · [下單](docs/guide/trading.zh-TW.md) · [模擬交易](docs/guide/paper-trading.zh-TW.md) · [K 棒復盤](docs/guide/replay.zh-TW.md) · [卡片與視窗](docs/guide/windows.zh-TW.md) |
 | **設計文件** | [架構](docs/design/architecture.zh-TW.md) · [資料來源](docs/design/data-sources.zh-TW.md) · [資料儲存](docs/design/storage.zh-TW.md) · [分析指標](docs/design/analytics.zh-TW.md) · [交易內部設計](docs/design/trading.zh-TW.md) · [足跡圖](docs/design/footprint.zh-TW.md) |
 | **其他** | [卡片消失排查](docs/troubleshooting/vanishing-cards.zh-TW.md) · [全部文件](docs/README.zh-TW.md) · [貢獻指南](CONTRIBUTING.zh-TW.md) · [變更紀錄](CHANGELOG.zh-TW.md) |
 

@@ -34,6 +34,10 @@ When you scroll back near the edge of the loaded bars, older ones are fetched in
 - **Fast.** On the same range: cache 7.4ms against network 142ms (**19×**), identical content.
 - A history page the cache only partly covers is refetched, and trimming the series keeps it in step with the cache.
 
+## Replay history
+
+The replay's years of 5m bars go into the same cache (`bars2/_perp/{SYMBOL}/5m/`), about 47 MB a symbol since 2019. Whole months come from Binance's archive (`data.binance.vision`), the listing month and the current one from the REST API. `_complete.json` beside the chunks records which months are whole, since a hole in the cache alone could be missing data or an exchange outage. Longer intervals are not stored: `renderer/replay/tape.js` folds them from the 5m bars up to the replay's cursor, which is also what keeps the future out of the chart. `readRaw` in `bar-store.js` hands such spans over as one packed array, and reads open only the chunks in range.
+
 ## Open interest
 
 Binance has no OI WebSocket: only REST snapshots (updated every 2–5 seconds) and a history at 5-minute resolution at best, 30 days deep. The 1-minute OI on CoinGlass is recorded continuously by them; the app does the same and keeps two series in the bar cache's format and layout:

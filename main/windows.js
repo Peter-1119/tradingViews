@@ -25,6 +25,7 @@ const state = {
   board: null,
   journal: null,
   guide: null,
+  replay: null,
   allHidden: false,
   clickThrough: false,
   // Set by shutdown(). Teardown fires the same events as a user closing one
@@ -197,7 +198,7 @@ function contentWindows() {
  * would drop every market connection.
  */
 function reloadContent() {
-  for (const win of [...contentWindows(), state.journal, state.guide]) {
+  for (const win of [...contentWindows(), state.journal, state.guide, state.replay]) {
     if (canSend(win)) win.webContents.reload();
   }
 }
@@ -443,6 +444,49 @@ function openGuide() {
 
 function sendToJournal(channel, payload) {
   if (canSend(state.journal)) state.journal.webContents.send(channel, payload);
+}
+
+/* ------------------------------------------------------- replay window */
+
+/** Bar replay: an ordinary framed window like the two above, and apart from the live cards. */
+function openReplay() {
+  if (state.replay && !state.replay.isDestroyed()) {
+    if (state.replay.isMinimized()) state.replay.restore();
+    state.replay.show();
+    state.replay.focus();
+    return state.replay;
+  }
+  const area = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(1280, area.width - 80);
+  const height = Math.min(800, area.height - 80);
+  const win = new BrowserWindow({
+    width,
+    height,
+    x: Math.round(area.x + (area.width - width) / 2),
+    y: Math.round(area.y + (area.height - height) / 2),
+    minWidth: 640,
+    minHeight: 460,
+    title: t('K 棒復盤'),
+    backgroundColor: '#0b0f17',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: baseWebPreferences(),
+  });
+  win.setMenu(null);
+  win.loadURL(url('replay.html'));
+  win.once('ready-to-show', () => {
+    win.show();
+    if (state.openDevTools) win.webContents.openDevTools({ mode: 'detach' });
+  });
+  win.on('closed', () => {
+    state.replay = null;
+  });
+  state.replay = win;
+  return win;
+}
+
+function sendToReplay(channel, payload) {
+  if (canSend(state.replay)) state.replay.webContents.send(channel, payload);
 }
 
 /* -------------------------------------------------------- board window */
@@ -866,4 +910,6 @@ module.exports = {
   openJournal,
   openGuide,
   sendToJournal,
+  openReplay,
+  sendToReplay,
 };

@@ -144,6 +144,11 @@ function sections(prefs) {
         { keys: ['Alt', 'M'], what: t('縮成迷你 K 線（最新 5 根）'), where: t('再按一次還原；浮動模式') },
         { keys: ['Alt', 'T'], what: t('縮成只顯示價格'), where: t('再按一次還原；浮動模式') },
         { keys: ['F1'], what: t('開啟這份說明') },
+        { keys: ['@right'], what: t('開啟 K 棒復盤'), where: t('系統匣圖示按右鍵') },
+        { keys: ['Space'], what: t('復盤時播放／暫停'), where: t('復盤視窗') },
+        { keys: ['←', '/', '→'], what: t('復盤時退一根／走一根'), where: t('復盤視窗；加 Shift 一次走 5 分') },
+        { keys: ['1', '…', '5'], what: t('復盤時切換週期'), where: t('復盤視窗') },
+        { keys: ['N'], what: t('復盤時抽下一題'), where: t('復盤視窗') },
       ],
     },
   ];

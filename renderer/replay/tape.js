@@ -1,0 +1,154 @@
+/**
+ * A stretch of 5m history and a cursor on it: everything the replay shows
+ * comes through here, and nothing after the cursor ever leaves.
+ *
+ * That rule is the point of the file. The bars to come are private to the
+ * tape, every longer interval is folded from the 5m bars up to the cursor, and
+ * so a 4h candle is shown half-formed, as it was at that minute -- its real
+ * close is not merely hidden, it is never computed.
+ *
+ * Records are packed as main/bar-store.js keeps them, eight float64 a bar:
+ * time, open, high, low, close, volume, buyVolume, quoteVolume.
+ */
+
+export const FIELDS = 8;
+export const STEP = 300;
+
+export class Tape {
+  #data;
+  #count;
+  #cursor;
+
+  /**
+   * @param {Float64Array} data   5m records, ascending
+   * @param {number} startSec     the replay begins with the bar that closes here
+   * @param {number} [cursor]     carry on from another tape of the same records
+   */
+  constructor(data, startSec, cursor) {
+    this.#data = data;
+    this.#count = Math.floor(data.length / FIELDS);
+    this.first = Math.max(0, this.#at(startSec) - 1);
+    this.#cursor = cursor === undefined ? this.first : Math.max(this.first, Math.min(this.#count - 1, cursor));
+  }
+
+  /** Index of the first bar at or after `sec`. */
+  #at(sec) {
+    let lo = 0;
+    let hi = this.#count;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.#data[mid * FIELDS] < sec) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  get cursor() {
+    return this.#cursor;
+  }
+
+  /** The moment shown, in seconds: when the last visible 5m bar closed. */
+  get now() {
+    return this.#data[this.#cursor * FIELDS] + STEP;
+  }
+
+  get price() {
+    return this.#data[this.#cursor * FIELDS + 4];
+  }
+
+  get ended() {
+    return this.#cursor >= this.#count - 1;
+  }
+
+  /** 5m bars played since the start. */
+  get played() {
+    return this.#cursor - this.first;
+  }
+
+  /**
+   * Forward to the close of the current `sec` candle, or of the next one when
+   * this one is already complete. Returns the 5m bars moved.
+   */
+  step(sec = STEP) {
+    const before = this.#cursor;
+    const close = (Math.floor(this.now / sec) + 1) * sec;
+    // The last bar that has closed by then; at least one, across a gap in the data.
+    const target = Math.max(before + 1, this.#at(close) - 1);
+    this.#cursor = Math.min(this.#count - 1, target);
+    return this.#cursor - before;
+  }
+
+  /** Back one `sec` candle, never before the start. */
+  back(sec = STEP) {
+    const before = this.#cursor;
+    const close = (Math.ceil(this.now / sec) - 1) * sec;
+    this.#cursor = Math.max(this.first, Math.min(before - 1, this.#at(close) - 1));
+    return before - this.#cursor;
+  }
+
+  restart() {
+    this.#cursor = this.first;
+  }
+
+  /** The newest `limit` candles of `sec` seconds as of the cursor; the last may be forming. */
+  bars(sec, limit) {
+    const bucket = Math.floor(this.#data[this.#cursor * FIELDS] / sec) * sec;
+    return this.#fold(sec, this.#at(bucket - (limit - 1) * sec));
+  }
+
+  /** The candles of `sec` seconds that changed since the cursor was at `index`. */
+  barsSince(sec, index) {
+    const from = Math.min(index, this.#cursor);
+    return this.#fold(sec, this.#at(Math.floor(this.#data[from * FIELDS] / sec) * sec));
+  }
+
+  #fold(sec, from) {
+    const d = this.#data;
+    const out = [];
+    let bar = null;
+    for (let i = from; i <= this.#cursor; i++) {
+      const o = i * FIELDS;
+      const time = Math.floor(d[o] / sec) * sec;
+      if (!bar || bar.time !== time) {
+        bar = { time, open: d[o + 1], high: d[o + 2], low: d[o + 3], close: d[o + 4], volume: 0, buyVolume: 0, quoteVolume: 0, closed: true };
+        out.push(bar);
+      }
+      if (d[o + 2] > bar.high) bar.high = d[o + 2];
+      if (d[o + 3] < bar.low) bar.low = d[o + 3];
+      bar.close = d[o + 4];
+      bar.volume += d[o + 5];
+      bar.buyVolume += d[o + 6];
+      bar.quoteVolume += d[o + 7];
+    }
+    if (bar) bar.closed = this.now >= bar.time + sec;
+    return out;
+  }
+}
+
+/**
+ * The records with prices scaled so the bar closing at `startSec` closes at
+ * 1,000, and volumes so the median bar before it trades 1,000: the shape of
+ * the market without the figures that name it. Only bars before the start
+ * decide the scale, so it says nothing about what follows.
+ */
+export function disguise(data, startSec) {
+  const volumes = [];
+  let close = 0;
+  for (let o = 0; o < data.length && data[o] < startSec; o += FIELDS) {
+    close = data[o + 4];
+    volumes.push(data[o + 5]);
+  }
+  if (!(close > 0)) return data;
+  volumes.sort((a, b) => a - b);
+  const price = 1000 / close;
+  const volume = 1000 / (volumes[volumes.length >> 1] || 1);
+  const out = new Float64Array(data.length);
+  for (let o = 0; o < data.length; o += FIELDS) {
+    out[o] = data[o];
+    for (let i = 1; i <= 4; i++) out[o + i] = data[o + i] * price;
+    out[o + 5] = data[o + 5] * volume;
+    out[o + 6] = data[o + 6] * volume;
+    out[o + 7] = data[o + 7] * price * volume;
+  }
+  return out;
+}

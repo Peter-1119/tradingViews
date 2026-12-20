@@ -1,0 +1,287 @@
+/**
+ * The replay window: the setup page, and the player around one or two charts.
+ *
+ * The parts stay apart so that trading on the replay can be added beside them:
+ * tape.js holds the data and the cursor, question.js picks the stretch,
+ * clock.js words the time, panel.js draws.
+ */
+
+import { el } from '../util.js';
+import { t } from '../i18n.js';
+import { Tape, disguise, STEP } from './tape.js';
+import { pick, encode, decode, LOOKBACK, AHEAD } from './question.js';
+import { hiddenDates, realDate, marketsOpen, newYorkTime } from './clock.js';
+import { Panel, INTERVALS } from './panel.js';
+import { Setup } from './setup.js';
+
+const DAY = 86400;
+/** Candles a second while playing. */
+const SPEEDS = [0.5, 1, 2, 4, 8];
+const DEFAULTS = {
+  symbols: ['BTCUSDT', 'ETHUSDT'],
+  start: 'any',
+  hidePrice: true,
+  intervals: ['5m', '1h'],
+  two: true,
+  speed: 1,
+  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true },
+};
+const LAYERS = [
+  ['volume', t('成交量')],
+  ['rsi', 'RSI'],
+  ['macd', 'MACD'],
+  ['boll', t('布林')],
+  ['opens', t('開盤線')],
+];
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('replay')) || {};
+    return { ...DEFAULTS, ...saved, layers: { ...DEFAULTS.layers, ...saved.layers } };
+  } catch {
+    return structuredClone(DEFAULTS);
+  }
+}
+
+class Replay {
+  constructor(root, prefs) {
+    this.prefs = prefs;
+    this.settings = loadSettings();
+    /** {symbol, start, code, raw, revealed} */
+    this.question = null;
+    this.tape = null;
+    this.timer = null;
+    /** The panel the keys act on. */
+    this.active = 0;
+
+    this.setup = new Setup({ settings: this.settings, onChange: () => this.save(), onStart: (code) => this.start(code) });
+    this.titleEl = el('span.rp-title');
+    this.clockEl = el('span.rp-clock');
+    this.playedEl = el('span.rp-dim');
+    const button = (text, title, onclick, cls = '') => el(`button.rp-btn${cls}`, { type: 'button', text, title, onclick });
+    this.playBtn = button('▶', t('播放／暫停（空白鍵）'), () => this.toggle(), '.rp-btn--primary');
+    this.revealBtn = button(t('揭曉'), t('顯示幣種、日期和真實價格'), () => this.reveal());
+    this.twoBtn = button(t('雙圖'), t('同時看兩個週期'), () => this.setTwo(!this.settings.two));
+    this.speedEl = el('select.rp-input', { title: t('播放速度') }, SPEEDS.map((s) => el('option', { value: s, text: t('每秒 {n} 根', { n: s }) })));
+    this.speedEl.value = this.settings.speed;
+    this.speedEl.addEventListener('change', () => {
+      this.settings.speed = Number(this.speedEl.value);
+      this.save();
+      this.speedEl.blur();
+      if (this.timer) this.play();
+    });
+    this.layerBtns = LAYERS.map(([id, text]) => {
+      const b = button(text, '', () => {
+        this.settings.layers[id] = !this.settings.layers[id];
+        this.save();
+        this.applyLayers();
+      });
+      b.dataset.id = id;
+      return b;
+    });
+    this.charts = el('div.rp-charts');
+    this.player = el(
+      'div.rp-player',
+      {},
+      el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.layerBtns, this.twoBtn),
+      this.charts,
+      el(
+        'footer.rp-foot',
+        {},
+        button('⏮', t('回到這一題的開頭'), () => this.restart()),
+        button('◀', t('退一根（←）'), () => this.move(-1)),
+        this.playBtn,
+        button('▶|', t('走一根（→）；Shift+→ 走一根 5 分'), () => this.move(1)),
+        this.speedEl,
+        this.playedEl,
+        el('span.rp-gap'),
+        this.revealBtn,
+        button(t('下一題'), t('同樣的條件再抽一題（N）'), () => this.start('')),
+        button(t('設定'), t('回到選題頁'), () => this.showSetup())
+      )
+    );
+    root.append(this.setup.root, this.player);
+    this.panels = [];
+    window.addEventListener('keydown', (e) => this.onKey(e));
+    this.showSetup();
+  }
+
+  save() {
+    localStorage.setItem('replay', JSON.stringify(this.settings));
+  }
+
+  async showSetup() {
+    this.pause();
+    this.player.hidden = true;
+    this.setup.root.hidden = false;
+    this.setup.say('');
+    await this.setup.refresh();
+  }
+
+  /* --------------------------------------------------------- a question */
+
+  /** Start the question `code` names, or a random one for ''. */
+  async start(code) {
+    this.pause();
+    const symbols = this.setup.sources.map((s) => s.symbol);
+    const question = code ? decode(code, symbols) : pick(this.setup.chosen(), { start: this.settings.start });
+    const fail = async (text) => {
+      await this.showSetup();
+      this.setup.say(text);
+    };
+    if (!question) return fail(code ? t('沒有這個題號') : t('先下載至少一個幣種的歷史'));
+    const source = this.setup.sources.find((s) => s.symbol === question.symbol);
+    if (!source.range || question.start <= source.range.from || question.start >= source.range.to) {
+      return fail(t('這個題號需要的歷史還沒有下載'));
+    }
+    // From a UTC midnight, so the oldest candle of every interval is whole.
+    const from = Math.floor((question.start - LOOKBACK) / DAY) * DAY;
+    const to = Math.min(source.range.to, question.start + AHEAD);
+    const raw = await window.stockcard.replay.bars(question.symbol, Math.max(from, source.range.from), to);
+    if (!raw.length) return fail(t('讀不到這一題的資料'));
+    this.question = { ...question, code: encode(question, symbols), raw, revealed: false };
+    this.tape = new Tape(this.settings.hidePrice ? disguise(raw, question.start) : raw, question.start);
+    this.setup.root.hidden = true;
+    this.player.hidden = false;
+    this.buildPanels();
+    this.refresh();
+    return true;
+  }
+
+  reveal() {
+    const q = this.question;
+    if (!q || q.revealed) return;
+    this.pause();
+    q.revealed = true;
+    this.tape = new Tape(q.raw, q.start, this.tape.cursor);
+    this.buildPanels();
+    this.refresh();
+  }
+
+  /* ------------------------------------------------------------- charts */
+
+  buildPanels() {
+    for (const p of this.panels) p.destroy();
+    const count = this.settings.two ? 2 : 1;
+    this.panels = Array.from({ length: count }, (_, i) => {
+      const panel = new Panel({
+        interval: this.settings.intervals[i],
+        upDownColor: this.prefs.upDownColor,
+        timezone: this.prefs.timezone,
+        onInterval: (interval) => {
+          this.settings.intervals[i] = interval;
+          this.focus(i);
+          this.save();
+        },
+        onFocus: () => this.focus(i),
+      });
+      this.charts.append(panel.root);
+      return panel;
+    });
+    this.focus(Math.min(this.active, count - 1));
+    // Loaded once on the page: a chart measures its box when it is made.
+    for (const p of this.panels) p.load(this.tape, this.formatters(), this.settings.layers);
+    this.twoBtn.classList.toggle('is-active', this.settings.two);
+    this.markLayers();
+  }
+
+  /** Counted days until the answer is shown; then null, the chart's own dates. */
+  formatters() {
+    return this.question.revealed ? null : hiddenDates(this.question.start, this.prefs.timezone);
+  }
+
+  focus(index) {
+    this.active = index;
+    this.panels.forEach((p, i) => p.root.classList.toggle('is-focused', i === index && this.panels.length > 1));
+  }
+
+  setTwo(two) {
+    this.settings.two = two;
+    this.save();
+    this.buildPanels();
+  }
+
+  applyLayers() {
+    for (const p of this.panels) p.setLayers(this.settings.layers);
+    this.markLayers();
+  }
+
+  markLayers() {
+    for (const b of this.layerBtns) b.classList.toggle('is-active', this.settings.layers[b.dataset.id]);
+  }
+
+  /* ------------------------------------------------------------ playing */
+
+  /** One candle of the focused chart's interval, or of `sec`. */
+  move(direction, sec = this.panels[this.active].seconds) {
+    if (!this.tape) return;
+    if (direction > 0) this.tape.step(sec);
+    else {
+      this.pause();
+      this.tape.back(sec);
+    }
+    for (const p of this.panels) p.sync();
+    if (this.tape.ended) this.pause();
+    this.refresh();
+  }
+
+  restart() {
+    if (!this.tape) return;
+    this.pause();
+    this.tape.restart();
+    for (const p of this.panels) p.sync();
+    this.refresh();
+  }
+
+  play() {
+    this.pause();
+    if (this.tape.ended) return;
+    this.timer = setInterval(() => this.move(1), 1000 / this.settings.speed);
+    this.playBtn.textContent = '❚❚';
+  }
+
+  pause() {
+    clearInterval(this.timer);
+    this.timer = null;
+    this.playBtn.textContent = '▶';
+  }
+
+  toggle() {
+    if (this.timer) this.pause();
+    else if (this.tape) this.play();
+  }
+
+  refresh() {
+    const { question: q, tape } = this;
+    this.titleEl.textContent = q.revealed ? q.symbol : t('題號 {code}', { code: q.code });
+    const open = marketsOpen(tape.now);
+    const parts = [
+      q.revealed ? realDate(tape.now, this.prefs.timezone) : hiddenDates(q.start, this.prefs.timezone).crosshair(tape.now),
+      t('紐約 {time}', { time: newYorkTime(tape.now) }),
+      open.length ? t('{markets}盤中', { markets: open.join(' + ') }) : t('主要股市休市'),
+    ];
+    this.clockEl.textContent = parts.join(' · ');
+    const hours = (tape.played * STEP) / 3600;
+    this.playedEl.textContent = tape.ended ? t('這一題播完了') : t('已走 {hours} 小時', { hours: hours.toFixed(1) });
+    this.revealBtn.disabled = q.revealed;
+  }
+
+  onKey(e) {
+    if (this.player.hidden || e.ctrlKey || e.metaKey || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+    const ids = Object.keys(INTERVALS);
+    const digit = /^Digit([1-9])$/.exec(e.code);
+    if (e.code === 'Space') this.toggle();
+    else if (e.code === 'ArrowRight') this.move(1, e.shiftKey ? STEP : undefined);
+    else if (e.code === 'ArrowLeft') this.move(-1, e.shiftKey ? STEP : undefined);
+    else if (e.altKey && e.code === 'KeyR') this.panels.forEach((p) => p.resetView());
+    else if (!e.altKey && e.code === 'KeyN' && !e.repeat) this.start('');
+    else if (!e.altKey && digit && ids[digit[1] - 1]) this.panels[this.active].setInterval(ids[digit[1] - 1]);
+    else return;
+    e.preventDefault();
+  }
+}
+
+document.title = t('K 棒復盤');
+const prefs = (await window.stockcard.getPrefs()) || {};
+const app = new Replay(document.getElementById('root'), prefs);
+export { app };

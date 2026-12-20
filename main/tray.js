@@ -105,6 +105,10 @@ function buildMenu() {
         ],
       })),
     },
+    {
+      label: t('K 棒復盤…'),
+      click: () => windows.openReplay(),
+    },
     { type: 'separator' },
     {
       label: t('顯示模式'),

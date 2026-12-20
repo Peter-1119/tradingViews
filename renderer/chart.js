@@ -245,6 +245,9 @@ export class CardChart {
     this.chartType = CHART_TYPES.includes(options.chartType) ? options.chartType : 'candlestick';
     this.upDownColor = options.upDownColor === 'redUp' ? 'redUp' : 'greenUp';
     this.showVolume = options.showVolume === true;
+    /** Bars held before the oldest are dropped, and how many are left. */
+    this.maxBars = options.maxBars > MAX_BARS ? options.maxBars : MAX_BARS;
+    this.trimTo = this.maxBars - (MAX_BARS - TRIM_TO);
     this.timezone = options.timezone || 'auto';
     this.formatters = timeFormatters(this.timezone);
 
@@ -794,7 +797,7 @@ export class CardChart {
     const isNew = !last || bar.time > last.time;
     if (isNew) {
       this.bars.push(bar);
-      if (this.bars.length > MAX_BARS && this.trimBars()) return;
+      if (this.bars.length > this.maxBars && this.trimBars()) return;
     } else if (bar.time === last.time) {
       this.bars[this.bars.length - 1] = bar;
     } else {
@@ -836,7 +839,7 @@ export class CardChart {
   trimBars() {
     const scale = this.chart.timeScale();
     const range = scale.getVisibleLogicalRange();
-    let drop = this.bars.length - TRIM_TO;
+    let drop = this.bars.length - this.trimTo;
     if (range) drop = Math.min(drop, Math.floor(range.from) - TRIM_MARGIN);
     if (drop <= 0) return false;
 

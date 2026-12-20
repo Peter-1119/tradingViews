@@ -66,6 +66,9 @@ const RECORD = FIELDS * 8;
  */
 const MONTHLY = new Set(['1m', '5m', 'sweeps', 'liqs', 'cb1m']);
 
+/** 2100: past any bar, for telling a real bound from "everything". */
+const MAX_TIME = 4102444800;
+
 let rootDir = null;
 
 function root() {
@@ -147,6 +150,19 @@ function decode(buf) {
   return out;
 }
 
+/**
+ * The chunks that can hold anything in [fromSec, toSec]. A symbol with years
+ * of 5m bars (the replay's) has some eighty of them, and a card asking for
+ * yesterday should not read them all.
+ */
+function chunkKeysIn(symbol, interval, fromSec, toSec, market) {
+  // Outside what a chunk name can express, the bound is simply open.
+  const inRange = (sec) => Number.isFinite(sec) && sec > 0 && sec < MAX_TIME;
+  const first = inRange(fromSec) ? chunkKey(interval, fromSec) : '';
+  const last = inRange(toSec) ? chunkKey(interval, toSec) : '9999';
+  return chunkKeys(symbol, interval, market).filter((key) => key >= first && key <= last);
+}
+
 function readChunk(symbol, interval, key, market) {
   try {
     return decode(fs.readFileSync(chunkPath(symbol, interval, key, market)));
@@ -179,10 +195,58 @@ function read(symbol, interval, fromSec, toSec, market = 'spot') {
   const from = Number(fromSec);
   const to = Number(toSec);
   const out = [];
-  for (const key of chunkKeys(symbol, interval, market)) {
+  for (const key of chunkKeysIn(symbol, interval, from, to, market)) {
     for (const bar of readChunk(symbol, interval, key, market)) {
       if (bar.time >= from && bar.time <= to) out.push(bar);
     }
+  }
+  return out;
+}
+
+/** Index of the first of `count` records at or after `time`. */
+function lowerBound(records, count, time) {
+  let lo = 0;
+  let hi = count;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (records[mid * FIELDS] < time) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
+ * `read`, as one packed Float64Array of FIELDS a record instead of objects:
+ * for spans of a hundred thousand bars, where an object each is most of the
+ * cost of getting them to a window.
+ */
+function readRaw(symbol, interval, fromSec, toSec, market = 'spot') {
+  const from = Number(fromSec);
+  const to = Number(toSec);
+  const parts = [];
+  let length = 0;
+  for (const key of chunkKeysIn(symbol, interval, from, to, market)) {
+    let buf;
+    try {
+      buf = fs.readFileSync(chunkPath(symbol, interval, key, market));
+    } catch {
+      continue;
+    }
+    const count = Math.floor(buf.length / RECORD);
+    // Copied: a small file's buffer comes from a shared pool and may not be
+    // aligned to eight bytes, which a Float64Array over it would need.
+    const records = new Float64Array(count * FIELDS);
+    Buffer.from(records.buffer).set(buf.subarray(0, count * RECORD));
+    const part = records.subarray(lowerBound(records, count, from) * FIELDS, lowerBound(records, count, to + 1e-6) * FIELDS);
+    if (!part.length) continue;
+    parts.push(part);
+    length += part.length;
+  }
+  const out = new Float64Array(length);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
   }
   return out;
 }
@@ -332,8 +396,11 @@ function clear(symbol, market = 'spot') {
 
 module.exports = {
   RECORD,
+  FIELDS,
   chunkKey,
+  dir: chunkDir,
   read,
+  readRaw,
   write,
   replace,
   latest,

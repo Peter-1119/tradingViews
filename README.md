@@ -58,7 +58,7 @@ Press **`F1`** on any card for the full cheat sheet; type to filter it.
 
 | | |
 | --- | --- |
-| **User guide** | [Reading the chart](docs/guide/chart.md) · [Symbols & markets](docs/guide/markets.md) · [Drawing](docs/guide/drawing.md) · [Levels & volume profiles](docs/guide/levels.md) · [Order flow](docs/guide/order-flow.md) · [Alerts](docs/guide/alerts.md) · [Trading](docs/guide/trading.md) · [Paper trading](docs/guide/paper-trading.md) · [Cards & windows](docs/guide/windows.md) |
+| **User guide** | [Reading the chart](docs/guide/chart.md) · [Symbols & markets](docs/guide/markets.md) · [Drawing](docs/guide/drawing.md) · [Levels & volume profiles](docs/guide/levels.md) · [Order flow](docs/guide/order-flow.md) · [Alerts](docs/guide/alerts.md) · [Trading](docs/guide/trading.md) · [Paper trading](docs/guide/paper-trading.md) · [Bar replay](docs/guide/replay.md) · [Cards & windows](docs/guide/windows.md) |
 | **Design** | [Architecture](docs/design/architecture.md) · [Data sources](docs/design/data-sources.md) · [Storage](docs/design/storage.md) · [Analytics](docs/design/analytics.md) · [Trading internals](docs/design/trading.md) · [Footprint](docs/design/footprint.md) |
 | **Help** | [Vanishing cards](docs/troubleshooting/vanishing-cards.md) · [All documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) |
 

@@ -20,6 +20,7 @@
 | [提醒](guide/alerts.zh-TW.md) | 價格、成交量、位置提醒，以及玩遊戲時通知怎麼送到 |
 | [下單](guide/trading.zh-TW.md) | 幣安永續：設定、下單票、止盈止損、拖曳改價、反手 |
 | [模擬交易](guide/paper-trading.zh-TW.md) | 本機練習帳戶、成交與成本怎麼算、紀錄視窗 |
+| [K 棒復盤](guide/replay.zh-TW.md) | 隨機抽一段歷史逐根播放：下載資料、隱藏日期、題號 |
 | [卡片與視窗](guide/windows.zh-TW.md) | Float 與 Board、迷你 K 線與價格條、滑鼠穿透、設定、快捷鍵、已知限制 |
 
 ## 設計文件

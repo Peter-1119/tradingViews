@@ -61,6 +61,7 @@ main/                   Electron 主行程
   alerts.js             提醒的送出：卡片發光、Windows 通知、工作列閃爍
   bar-store.js          K 線快取：固定寬度二進位，依時間分檔
   footprint-store.js    足跡快取：每分鐘一個 gzip 段，只留最近 12 小時
+  replay/               K 棒復盤：archive.js（zip、CSV）、history.js（下載紀錄）、index.js（IPC）
   trading/
     rules.js            簽名、依交易所規則取整、強平估算
     client.js           幣安永續 REST
@@ -75,6 +76,8 @@ renderer/
   card.*, board.*       Float 模式的單卡頁面、Board 模式頁面
   cardview.js           卡片元件，兩種模式共用
   chart.js              Lightweight Charts v5 封裝
+  replay/, replay.*     K 棒復盤：tape.js（資料與游標）、question.js（抽題、題號）、
+                        clock.js（隱藏日期、開盤時段）、panel.js、setup.js、replay.js
   guide.*, journal.*    快捷鍵與提示視窗（F1）、模擬交易紀錄視窗
   i18n.js, i18n/en.json t()：中文鍵 -> 英文
   datafeed/
@@ -113,4 +116,4 @@ getTicker(symbol)                     // -> { symbol, last, changePercent, high,
 
 ## 測試
 
-`npm test` 跑 `scripts/test-*.mjs` 的十一套測試，涵蓋斷線 / 重連 / 回補、K 線快取、下單規則與取整、模擬帳務、縮量排名、足跡圖、RSI / MACD 與整段重算的比對、CVD、多空比、訂單流、掛單牆和價格提醒等。全部都不連網路、不碰真實帳戶。`npm run check` 是全樹語法檢查加翻譯檢查。
+`npm test` 跑 `scripts/test-*.mjs` 的測試，涵蓋斷線 / 重連 / 回補、K 線快取、下單規則與取整、模擬帳務、縮量排名、足跡圖、RSI / MACD 與整段重算的比對、CVD、多空比、訂單流、掛單牆和價格提醒等。全部都不連網路、不碰真實帳戶。`npm run check` 是全樹語法檢查加翻譯檢查。
