@@ -91,6 +91,21 @@ export class Desk {
     return null;
   }
 
+  /**
+   * The way back to how the desk stands now, good until the next bar or the end
+   * of the trade.
+   */
+  mark() {
+    const { order } = this;
+    const position = this.position && { ...this.position };
+    return () => {
+      // Opened since: its copies, the newest, go with it.
+      if (this.position && !position) this.tracks.pop();
+      this.order = order;
+      this.position = position;
+    };
+  }
+
   cancel() {
     this.order = null;
   }

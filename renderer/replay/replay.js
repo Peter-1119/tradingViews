@@ -4,7 +4,8 @@
  * tape.js holds the data and the cursor, question.js picks the stretch,
  * clock.js words the time and panel.js draws; desk.js has the trading rules and
  * the open trade, record.js the results, ticket.js and report.js show them;
- * drawings.js has the lines and boxes, drawing-layer.js the mouse on them.
+ * drawings.js has the lines and boxes, drawing-layer.js the mouse on them;
+ * history.js has what Ctrl+Z takes back.
  */
 
 import { el } from '../util.js';
@@ -21,6 +22,7 @@ import { Report, capitalRow } from './report.js';
 import { OpensMenu } from './opens-menu.js';
 import { OPEN_DEFAULT } from '../sessions.js';
 import { Drawings } from './drawings.js';
+import { History } from './history.js';
 import { icon } from '../ui/toolbar.js';
 
 const DAY = 86400;
@@ -85,6 +87,11 @@ class Replay {
 
     this.record = new Record(localStorage);
     this.desk = null;
+    this.history = new History();
+    /** An order line is being dragged: a step to undo is kept for it already. */
+    this.dragging = false;
+    /** The field with something typed in it and not yet entered. */
+    this.typing = null;
     this.ticket = new Ticket({
       settings: this.settings,
       onChange: () => this.refresh(),
@@ -93,7 +100,9 @@ class Replay {
         this.refresh();
       },
       onPlace: () => this.place(),
+      onKeep: () => this.keepOrder(),
       onCancel: () => {
+        this.keepOrder();
         this.desk.cancel();
         this.refresh();
       },
@@ -161,11 +170,11 @@ class Replay {
       e.preventDefault();
       this.opensMenu.toggle();
     });
-    this.drawings = new Drawings(() => this.drawDrawings());
+    this.drawings = new Drawings(() => this.drawDrawings(), this.history);
     this.toolBtns = TOOLS.map(([id, key, name]) =>
       el('button.rp-tool', { type: 'button', title: `${name} (${key})`, html: icon(id), dataset: { id }, onclick: () => this.drawings.setTool(id) })
     );
-    this.undoBtn = el('button.rp-tool', { type: 'button', title: t('復原 (Ctrl+Z)'), text: '↶', onclick: () => this.drawings.undo() });
+    this.undoBtn = el('button.rp-tool', { type: 'button', title: t('復原 (Ctrl+Z)'), text: '↶', onclick: () => this.undo() });
     this.clearBtn = el('button.rp-tool', { type: 'button', title: t('刪除全部繪圖（可以復原）'), text: '✕', onclick: () => this.drawings.clear() });
     this.charts = el('div.rp-charts');
     this.player = el(
@@ -200,6 +209,14 @@ class Replay {
       const pressed = e.target.closest('button');
       if (pressed) pressed.blur();
     });
+    // The keys belong to the charts again once a choice is made or a chart is
+    // pressed; drawing stops the press from taking the focus by itself.
+    this.player.addEventListener('change', (e) => {
+      if (e.target.matches('select, [type=checkbox]')) e.target.blur();
+    });
+    this.charts.addEventListener('mousedown', (e) => e.target.tagName !== 'SELECT' && document.activeElement.blur(), true);
+    this.player.addEventListener('input', (e) => (this.typing = e.target));
+    this.player.addEventListener('focusout', () => (this.typing = null));
     // Closing the window is no way out of a losing trade: it is settled where it stands.
     window.addEventListener('pagehide', () => {
       if (this.desk) this.settle(this.desk.close(this.tape.price, this.tape.now));
@@ -250,7 +267,8 @@ class Replay {
     this.desk = new Desk(this.record.equity);
     this.ticket.load(this.desk);
     this.tape = new Tape(scale ? scaled(raw, scale) : raw, question.start);
-    this.drawings = new Drawings(() => this.drawDrawings());
+    this.history.clear();
+    this.drawings = new Drawings(() => this.drawDrawings(), this.history);
     this.setup.root.hidden = true;
     this.player.hidden = false;
     this.buildPanels();
@@ -315,11 +333,35 @@ class Replay {
     return true;
   }
 
+  /** The order can come back to how it is now, until a candle goes by. */
+  keepOrder() {
+    this.history.push(this.orderNow(), true);
+  }
+
+  orderNow() {
+    const desk = this.desk.mark();
+    const plan = this.ticket.mark();
+    return () => {
+      desk();
+      plan();
+      this.save();
+    };
+  }
+
+  /** One step back, on the drawings or the order; a line half drawn goes first. */
+  undo() {
+    if (this.drawings.draft) this.drawings.setDraft(null);
+    else if (this.history.undo()) this.ticket.say('');
+    this.refresh();
+  }
+
   place() {
     const { tape } = this;
+    const back = this.orderNow();
     const practice = this.question.seen || tape.peeked;
     const error = this.desk.place({ ...this.ticket.planned, practice, session: sessionAt(tape.now) }, tape.price, tape.now);
     if (!error) {
+      this.history.push(back, true);
       tape.hold();
       this.ticket.draft = null;
     }
@@ -328,13 +370,16 @@ class Replay {
   }
 
   amend(patch) {
+    const back = this.orderNow();
     const error = this.desk.amend(patch, this.tape.price);
+    if (!error) this.history.push(back, true);
     this.refresh();
     this.ticket.say(error);
   }
 
   closeTrade(fraction) {
     this.pause();
+    this.keepOrder();
     this.settle(this.desk.close(this.tape.price, this.tape.now, { fraction }));
     this.refresh();
   }
@@ -342,6 +387,7 @@ class Replay {
   /** Keep a finished trade. */
   settle(trade) {
     if (!trade) return;
+    this.history.dropOrders();
     trade.code = this.question.code;
     this.question.trades.push(trade);
     if (!trade.practice) this.record.add(trade);
@@ -353,7 +399,10 @@ class Replay {
     const waiting = !this.desk.flat;
     const { filled, hit, trade, settled } = this.desk.onBar(bar);
     // With anything on the desk, time only runs forward.
-    if (waiting) this.tape.hold();
+    if (waiting) {
+      this.tape.hold();
+      this.history.dropOrders();
+    }
     if (settled.length) this.record.save();
     if (filled) this.ticket.say(t('限價單成交了'));
     if (hit) this.ticket.say(t('到 TP{n}，出場一部分', { n: this.desk.position.hits }));
@@ -363,8 +412,9 @@ class Replay {
 
   onDrag(id, price, done) {
     // A draft follows the mouse; a live stop or target moves once, where it is dropped.
-    if (done || this.desk.flat) this.ticket.set(id, price);
+    if (done || this.desk.flat) this.ticket.set(id, price, !this.dragging);
     else this.drawOrders({ id, price });
+    this.dragging = !done;
   }
 
   drawOrders(moved = null) {
@@ -384,7 +434,7 @@ class Replay {
 
   markTools() {
     for (const b of this.toolBtns) b.classList.toggle('is-active', b.dataset.id === this.drawings.tool);
-    this.undoBtn.disabled = !this.drawings.past.length;
+    this.undoBtn.disabled = !this.history.steps.length && !this.drawings.draft;
     this.clearBtn.disabled = !this.drawings.list.length;
   }
 
@@ -529,6 +579,7 @@ class Replay {
     else if (tape.peeked) note = t('後面的 K 棒已經看過，現在下的單不列入成績');
     this.ticket.render({ last: tape.price, off: q.revealed || tape.ended, note });
     this.drawOrders();
+    this.markTools();
   }
 
   onKey(e) {
@@ -536,12 +587,16 @@ class Replay {
       if (e.code === 'Escape') this.report.close();
       return;
     }
-    if (this.player.hidden || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
-    if (e.ctrlKey && e.code === 'KeyZ') {
+    if (this.player.hidden) return;
+    // In a half-typed field it is the field's own.
+    if (e.ctrlKey && !e.shiftKey && e.code === 'KeyZ' && !this.typing) {
       e.preventDefault();
-      this.drawings.undo();
+      // A field with the focus would not show what it goes back to.
+      document.activeElement.blur();
+      this.undo();
       return;
     }
+    if (/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
     if (e.ctrlKey || e.metaKey) return;
     const tool = { KeyH: 'level', KeyT: 'trend', KeyR: 'rect', KeyF: 'fib' }[e.code];
     const ids = Object.keys(INTERVALS);

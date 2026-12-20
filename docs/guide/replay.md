@@ -44,7 +44,7 @@ Levels, trend lines, boxes and Fibonacci retracements are to the left of the cha
 | Drag a line, an end, a border or a corner | Move or reshape |
 | Right-click | Change colour, delete (a retracement by the dot at either end) |
 | Double-click | Delete |
-| `Ctrl+Z` | Undo |
+| `Ctrl+Z` | Undo, one step at a time; order changes too, see Trading |
 
 Drag a Fibonacci retracement from the start of the swing to its end. Besides the retracements it shows −27.2%, −61.8% and −100% past the end, for a new high or low with no earlier price to go by. Hold `Ctrl` to pin it to the exact high and low.
 
@@ -55,6 +55,8 @@ On reveal the drawings move to the real prices with the candles. They are cleare
 ## Trading
 
 The order column on the right uses a practice balance, separate from the paper account and the real one. It starts at 1,000 U and can be set to your own figure on the setup page; changing it clears the results and starts over.
+
+`Ctrl+Z`, or **↶** beside the charts, also takes back what you did to the order: dragging a stop or target, changing the amount or the parts, cancelling, placing, closing half. An order placed by mistake can be withdrawn without a trace until the next candle. With an order or a position on, a candle going by settles what came before it, and closing the whole position cannot be undone.
 
 1. Press **Long** or **Short**, and choose market or limit.
 2. Drag the **stop** and **target** lines to where they belong, or type the prices. The 0.5% and 1% they start at are only a starting point.

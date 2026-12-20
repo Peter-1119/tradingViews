@@ -11,6 +11,7 @@ import { pick, daysBetween, encode, decode, isOpenDay, MIN_LOOKBACK, AHEAD } fro
 import { Desk, breakEven, FEES, sizeOf } from '../renderer/replay/desk.js';
 import { Record, summarize } from '../renderer/replay/record.js';
 import { Drawings, moved, reference } from '../renderer/replay/drawings.js';
+import { History } from '../renderer/replay/history.js';
 import { hiddenDates, openPrices, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
 
 const require = createRequire(import.meta.url);
@@ -640,10 +641,10 @@ await t('drawings: add, move, remove and clear all undo, one step each', () => {
   d.put({ kind: 'rect', color: null, a: { time: 1, price: 1 }, b: { time: 2, price: 2 } });
   d.clear();
   assert.equal(d.list.length, 0);
-  d.undo();
+  d.history.undo();
   assert.equal(d.list.length, 2);
-  d.undo();
-  d.undo();
+  d.history.undo();
+  d.history.undo();
   assert.deepEqual(d.list, [one]);
   d.setDraft({ ...one, a: { time: 1, price: 105 } });
   assert.deepEqual(d.shown('level').map((x) => x.a.price), [105], 'a draft stands in for its own');
@@ -652,6 +653,47 @@ await t('drawings: add, move, remove and clear all undo, one step each', () => {
   assert.equal(d.tool, 'cursor');
   d.scale(2);
   assert.equal(d.list[0].a.price, 200);
+});
+
+await t('history: drawings and orders go back in one sequence; a candle settles the orders', () => {
+  const history = new History();
+  const d = new Drawings(() => {}, history);
+  const said = [];
+  const level = (price) => d.put({ kind: 'level', color: null, a: { time: 1, price } });
+  level(1);
+  history.push(() => said.push('order'), true);
+  level(2);
+  history.undo();
+  assert.deepEqual([d.list.length, said.length], [1, 0]);
+  history.undo();
+  assert.deepEqual([d.list.length, said.length], [1, 1]);
+  history.push(() => said.push('order'), true);
+  history.dropOrders();
+  history.undo();
+  assert.deepEqual([d.list.length, said.length], [0, 1]);
+  assert.equal(history.undo(), false);
+});
+
+await t('desk: placing, moving the stop and closing half go back without a trace', () => {
+  const desk = new Desk(1000);
+  const plan = { side: 1, type: 'market', stop: 99, takes: [{ price: 102, share: 1 }], amount: 1000 };
+  const empty = desk.mark();
+  assert.equal(desk.place(plan, 100, 0), null);
+  const opened = desk.mark();
+  const before = structuredClone(desk.position);
+  assert.equal(desk.amend({ stop: 99.5 }, 100), null);
+  assert.equal(desk.close(100, 0, { fraction: 0.5 }), null);
+  opened();
+  assert.deepEqual(desk.position, before);
+  assert.equal(desk.tracks.length, 1);
+  empty();
+  assert.deepEqual([desk.flat, desk.tracks.length, desk.equity], [true, 0, 1000]);
+  const limit = { ...plan, type: 'limit', limit: 99.8 };
+  desk.place(limit, 100, 0);
+  const working = desk.mark();
+  desk.cancel();
+  working();
+  assert.equal(desk.order.limit, 99.8);
 });
 
 await t('drawings: a corner keeps the one opposite, a border moves the box, an end moves alone', () => {

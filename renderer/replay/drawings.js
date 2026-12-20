@@ -8,14 +8,17 @@
  * price of it counts.
  */
 
-const UNDO_MAX = 100;
+import { History } from './history.js';
 
 export class Drawings {
-  /** @param {() => void} onChange */
-  constructor(onChange) {
+  /**
+   * @param {() => void} onChange
+   * @param {History} history where the way back from each change is kept
+   */
+  constructor(onChange, history = new History()) {
     this.onChange = onChange;
+    this.history = history;
     this.list = [];
-    this.past = [];
     this.seq = 0;
     /** 'cursor' | 'level' | 'trend' | 'rect' | 'fib' */
     this.tool = 'cursor';
@@ -24,8 +27,12 @@ export class Drawings {
   }
 
   #commit(list) {
-    this.past.push(this.list);
-    if (this.past.length > UNDO_MAX) this.past.shift();
+    const before = this.list;
+    this.history.push(() => {
+      this.list = before;
+      this.draft = null;
+      this.onChange();
+    });
     this.list = list;
     this.draft = null;
     this.onChange();
@@ -58,18 +65,11 @@ export class Drawings {
     if (this.list.length) this.#commit([]);
   }
 
-  undo() {
-    if (!this.past.length) return;
-    this.list = this.past.pop();
-    this.draft = null;
-    this.onChange();
-  }
-
-  /** The same drawings on prices `factor` times as high: the answer shows the real ones. */
+  /** The same drawings on prices `factor` times as high: the answer shows the real ones. Nothing before it can be undone. */
   scale(factor) {
     const at = (p) => p && { ...p, price: p.price * factor };
     this.list = this.list.map((d) => ({ ...d, a: at(d.a), b: at(d.b) }));
-    this.past = [];
+    this.history.clear();
     this.draft = null;
   }
 

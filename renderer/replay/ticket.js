@@ -21,8 +21,8 @@ const plain = (price) => (price ? String(Number(price.toPrecision(7))) : '');
 export class Ticket {
   /**
    * @param {{settings: object, onChange: () => void, onPlace: () => void, onCancel: () => void,
-   *          onClose: (fraction: number) => void, onAmend: (patch: object) => void, onSetting: () => void}} on
-   *        `settings.amount` and `takes` are edited in place
+   *          onClose: (fraction: number) => void, onAmend: (patch: object) => void, onSetting: () => void, onKeep: () => void}} on
+   *        `settings.amount` and `takes` are edited in place; `onKeep` comes before each change to the plan
    */
   constructor(on) {
     this.on = on;
@@ -65,6 +65,7 @@ export class Ticket {
     this.count = el('select.rp-input', {}, [1, 2, 3].map((n) => el('option', { value: n, text: n === 1 ? t('一次出完') : t('分 {n} 批', { n }) })));
     this.count.value = takes.count;
     this.count.addEventListener('change', () => {
+      on.onKeep();
       takes.count = Number(this.count.value);
       this.draft.touched = false;
       on.onSetting();
@@ -72,12 +73,14 @@ export class Ticket {
     this.even = el('input', { type: 'checkbox' });
     this.even.checked = takes.even;
     this.even.addEventListener('change', () => {
+      on.onKeep();
       takes.even = this.even.checked;
       on.onSetting();
     });
     this.evenRow = el('label.rp-check', {}, this.even, t('到 TP1 後，止損移到成本'));
 
     this.amount = number((value) => {
+      on.onKeep();
       on.settings.amount = value;
       on.onSetting();
     });
@@ -112,17 +115,32 @@ export class Ticket {
     this.say('');
   }
 
+  /** The way back to the plan as it is now. */
+  mark() {
+    const { settings } = this.on;
+    const { draft, amount, takes } = structuredClone({ draft: this.draft, amount: settings.amount, takes: settings.takes });
+    return () => {
+      this.draft = draft;
+      settings.amount = amount;
+      Object.assign(settings.takes, takes);
+      this.count.value = takes.count;
+      this.even.checked = takes.even;
+    };
+  }
+
   say(message) {
     this.error.textContent = message || '';
   }
 
   clear() {
+    this.on.onKeep();
     this.draft = null;
     this.say('');
     this.on.onChange();
   }
 
   choose(side) {
+    this.on.onKeep();
     this.draft = { side, type: this.draft ? this.draft.type : 'market', touched: false };
     this.suggest();
     this.say('');
@@ -130,6 +148,7 @@ export class Ticket {
   }
 
   setType(type) {
+    this.on.onKeep();
     this.draft.type = type;
     this.draft.touched = false;
     this.suggest();
@@ -147,13 +166,15 @@ export class Ticket {
   /**
    * A price typed or dragged: the draft's own, or a change to what is on the
    * desk. `id` is 'limit', 'stop' or 'take0' to 'take2'.
+   * `keep`: false while a drag goes on, which is one step to undo.
    */
-  set(id, price) {
+  set(id, price, keep = true) {
     const n = id.startsWith('take') ? Number(id.slice(4)) : -1;
     if (!this.desk.flat) {
       const { takes } = this.desk.position || this.desk.order;
       this.on.onAmend(n < 0 ? { [id]: price } : { takes: takes.map((x, i) => (i === n ? { ...x, price: price || null } : x)) });
     } else if (this.draft) {
+      if (keep) this.on.onKeep();
       if (n < 0) this.draft[id] = price;
       else this.draft.takes[n] = price;
       this.draft.touched = true;
@@ -162,6 +183,7 @@ export class Ticket {
   }
 
   setShare(n, percent) {
+    this.on.onKeep();
     const { count, shares } = this.on.settings.takes;
     shares[count][n] = percent;
     this.on.onSetting();
