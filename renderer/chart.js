@@ -1770,10 +1770,18 @@ export class CardChart {
     scale.setVisibleRange({ from, to });
   }
 
+  /**
+   * The price scale of every series in every pane. Asked of the chart rather
+   * than listed by name, so a new sub-pane is covered without being added here.
+   */
+  priceScales() {
+    return this.chart.panes().flatMap((pane) => pane.getSeries().map((series) => series.priceScale()));
+  }
+
   /** Has the user moved off the default view in a way worth a reset button? */
   isViewModified() {
     if (!this.priceSeries) return false;
-    if (!this.priceSeries.priceScale().options().autoScale) return true;
+    if (this.priceScales().some((scale) => !scale.options().autoScale)) return true;
     const ts = this.chart.timeScale();
     const spacing = ts.options().barSpacing;
     const width = ts.width();
@@ -1825,8 +1833,7 @@ export class CardChart {
   /** Back to the view the chart opened with: autoscale, default zoom, live edge. */
   resetView() {
     if (!this.priceSeries) return;
-    this.priceSeries.priceScale().setAutoScale(true);
-    if (this.volume) this.volume.total.priceScale().setAutoScale(true);
+    for (const scale of this.priceScales()) scale.setAutoScale(true);
     const ts = this.chart.timeScale();
     ts.applyOptions({ barSpacing: DEFAULT_BAR_SPACING, rightOffset: DEFAULT_RIGHT_OFFSET });
     // A jump, not scrollToRealTime(): that animates for 400ms from wherever
