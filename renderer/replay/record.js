@@ -76,7 +76,26 @@ export function summarize(trades, capital) {
     peak = Math.max(peak, equity);
     drawdown = Math.max(drawdown, (peak - equity) / peak);
   }
-  const early = trades.filter((x) => Number.isFinite(x.planR));
+  // Closed by hand against left alone. What has not been played to its end is
+  // counted apart: leaving it out in silence would flatter whichever is quicker.
+  const byHand = trades.filter((x) => x.why === 'manual');
+  const early = byHand.filter((x) => Number.isFinite(x.planR));
+  const scaled = {};
+  for (const x of trades) {
+    const n = (x.takes || []).length;
+    if (n < 2 || !x.takes.every((y) => y.price)) continue;
+    const s = (scaled[n] ||= { count: 0, pending: 0, ways: Array.from({ length: n + 1 }, () => ({ r: 0, wins: 0 })) });
+    const results = [x.planR, ...x.alt];
+    if (results.length !== n + 1 || !results.every(Number.isFinite)) {
+      s.pending += 1;
+      continue;
+    }
+    s.count += 1;
+    results.forEach((value, i) => {
+      s.ways[i].r += value;
+      s.ways[i].wins += value > 0 ? 1 : 0;
+    });
+  }
   const sessions = {};
   for (const x of trades) {
     const s = (sessions[x.session] ||= { count: 0, wins: 0, r: 0 });
@@ -92,7 +111,9 @@ export function summarize(trades, capital) {
     avgR: trades.length ? totalR / trades.length : 0,
     profitFactor: lost > 1e-9 ? won / lost : won > 0 ? Infinity : 0,
     drawdown,
-    early: { count: early.length, r: sum(early, (x) => x.r), planR: sum(early, (x) => x.planR) },
+    early: { count: early.length, pending: byHand.length - early.length, r: sum(early, (x) => x.r), planR: sum(early, (x) => x.planR) },
+    /** By number of targets: `ways` is the plan as scaled, then all of it at TP1, TP2... */
+    scaled,
     sessions,
   };
 }

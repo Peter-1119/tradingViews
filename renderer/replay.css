@@ -180,6 +180,28 @@ input {
   color: #f0b45a;
 }
 
+.rp-capital {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.rp-capital .rp-input {
+  width: 96px;
+}
+
+.rp-years {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.rp-capital .rp-input[type='date'] {
+  width: 140px;
+}
+
 /* ---- player ---- */
 
 .rp-player {
@@ -394,21 +416,30 @@ input {
 }
 
 .rp-ticket__rows {
-  margin: 6px 0;
+  margin: 4px 0;
+}
+
+.rp-ticket .rp-check {
+  margin-top: 4px;
+}
+
+.rp-ticket .rp-note {
+  min-height: 0;
+  padding: 0;
 }
 
 .rp-ticket__rows > div {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 0;
+  padding: 2px 0;
   font-variant-numeric: tabular-nums;
 }
 
 .rp-pair {
   display: flex;
   gap: 6px;
-  margin: 8px 0;
+  margin: 6px 0;
 }
 
 .rp-pair .rp-btn {
@@ -430,11 +461,17 @@ input {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 6px 0;
+  margin: 3px 0;
 }
 
 .rp-field .rp-input {
-  width: 100px;
+  width: 112px;
+  padding-block: 3px;
+}
+
+.rp-field .rp-share {
+  width: 44px;
+  margin-left: auto;
 }
 
 .rp-field--tall {

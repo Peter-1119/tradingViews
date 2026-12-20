@@ -10,14 +10,14 @@
 import { el } from '../util.js';
 import { t } from '../i18n.js';
 import { Tape, disguise, STEP } from './tape.js';
-import { pick, encode, decode, LOOKBACK, AHEAD } from './question.js';
+import { pick, encode, decode, daysBetween, LOOKBACK, AHEAD } from './question.js';
 import { hiddenDates, realDate, marketsOpen, newYorkTime, sessionAt } from './clock.js';
 import { Panel, INTERVALS } from './panel.js';
 import { Setup } from './setup.js';
 import { Desk, RISKS } from './desk.js';
 import { Record } from './record.js';
 import { Ticket, inR, money } from './ticket.js';
-import { Report } from './report.js';
+import { Report, capitalRow } from './report.js';
 import { Drawings } from './drawings.js';
 import { icon } from '../ui/toolbar.js';
 
@@ -27,11 +27,19 @@ const SPEEDS = [0.5, 1, 2, 4, 8];
 const DEFAULTS = {
   symbols: ['BTCUSDT', 'ETHUSDT'],
   start: 'any',
+  /** Days questions may start on, 'YYYY-MM-DD'; '' for no limit. */
+  from: '',
+  to: '',
   hidePrice: true,
   intervals: ['5m', '1h'],
   two: true,
   speed: 1,
   risk: RISKS[1],
+  leverage: 10,
+  /** In U, to choose it oneself; null to work the size out from `risk`. */
+  margin: null,
+  /** Parts to leave in, the share of each but the last in %, and the stop to break-even after TP1. */
+  takes: { count: 1, shares: { 2: [50], 3: [40, 30] }, even: false },
   ticket: true,
   layers: { volume: true, rsi: false, macd: false, boll: false, opens: true },
 };
@@ -53,7 +61,7 @@ const TOOLS = [
 function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem('replay')) || {};
-    return { ...DEFAULTS, ...saved, layers: { ...DEFAULTS.layers, ...saved.layers } };
+    return { ...DEFAULTS, ...saved, layers: { ...DEFAULTS.layers, ...saved.layers }, takes: { ...structuredClone(DEFAULTS.takes), ...saved.takes } };
   } catch {
     return structuredClone(DEFAULTS);
   }
@@ -75,7 +83,7 @@ class Replay {
     this.ticket = new Ticket({
       settings: this.settings,
       onChange: () => this.refresh(),
-      onRisk: () => {
+      onSetting: () => {
         this.save();
         this.refresh();
       },
@@ -93,12 +101,7 @@ class Replay {
         this.report.close();
         this.start(code);
       },
-      onReset: (capital) => {
-        this.record.reset(capital);
-        if (!this.desk) return;
-        this.desk.equity = capital;
-        this.refresh();
-      },
+      onReset: (capital) => this.resetRecord(capital),
     });
 
     this.setup = new Setup({
@@ -106,6 +109,7 @@ class Replay {
       onChange: () => this.save(),
       onStart: (code) => this.start(code),
       onReport: () => this.report.show(),
+      capital: () => capitalRow(this.record, (capital) => this.resetRecord(capital)),
     });
     this.titleEl = el('span.rp-title');
     this.clockEl = el('span.rp-clock');
@@ -202,12 +206,14 @@ class Replay {
     if (this.busy()) return false;
     this.pause();
     const symbols = this.setup.sources.map((s) => s.symbol);
-    const question = code ? decode(code, symbols) : pick(this.setup.chosen(), { start: this.settings.start });
+    const { start, from: first, to: last } = this.settings;
+    const sources = this.setup.chosen();
+    const question = code ? decode(code, symbols) : pick(sources, { start, ...daysBetween(first, last) });
     const fail = async (text) => {
       await this.showSetup();
       this.setup.say(text);
     };
-    if (!question) return fail(code ? t('沒有這個題號') : t('先下載至少一個幣種的歷史'));
+    if (!question) return fail(code ? t('沒有這個題號') : sources.length ? t('這段日期裡沒有可以抽的題目，換長一點或晚一點的區間') : t('先下載至少一個幣種的歷史'));
     const source = this.setup.sources.find((s) => s.symbol === question.symbol);
     if (!source.range || question.start <= source.range.from || question.start >= source.range.to) {
       return fail(t('這個題號需要的歷史還沒有下載'));
@@ -235,8 +241,7 @@ class Replay {
     if (!q || q.revealed || this.busy()) return;
     this.pause();
     // What is left on the desk is in the disguised prices.
-    this.desk.cancel();
-    this.desk.ghosts = [];
+    this.desk.forget();
     this.ticket.draft = null;
     q.revealed = true;
     const shown = this.tape.price;
@@ -247,6 +252,16 @@ class Replay {
   }
 
   /* ------------------------------------------------------------ trading */
+
+  /** A new practice account of `capital`. */
+  resetRecord(capital) {
+    this.record.reset(capital);
+    if (this.desk) {
+      this.desk.equity = capital;
+      this.refresh();
+    }
+    this.setup.refresh();
+  }
 
   /** True, and says so, while a trade is open: it has to be finished first. */
   busy() {
@@ -294,13 +309,14 @@ class Replay {
   /** One 5m bar for the desk. True when something happened that wants a look. */
   onBar(bar) {
     const waiting = !this.desk.flat;
-    const { filled, trade, settled } = this.desk.onBar(bar);
+    const { filled, hit, trade, settled } = this.desk.onBar(bar);
     // With anything on the desk, time only runs forward.
     if (waiting) this.tape.hold();
     if (settled.length) this.record.save();
     if (filled) this.ticket.say(t('限價單成交了'));
+    if (hit) this.ticket.say(t('到 TP{n}，出場一部分', { n: this.desk.position.hits }));
     this.settle(trade);
-    return filled || !!trade;
+    return filled || hit || !!trade;
   }
 
   onDrag(id, price, done) {
@@ -397,8 +413,8 @@ class Replay {
       this.tape.step(sec, (bar) => (event = this.onBar(bar)));
       if (event) this.pause();
       if (this.tape.ended) {
-        this.desk.cancel();
-        this.settle(this.desk.close(this.tape.price, this.tape.now, { why: 'end' }));
+        this.settle(this.desk.end(this.tape.price, this.tape.now));
+        this.record.save();
       }
     } else {
       this.pause();

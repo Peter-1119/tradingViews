@@ -5,6 +5,7 @@
 
 import { el } from '../util.js';
 import { t } from '../i18n.js';
+import { AHEAD, MIN_LOOKBACK } from './question.js';
 
 const api = () => window.stockcard.replay;
 
@@ -19,10 +20,10 @@ const month = (sec) => new Date(sec * 1000).toISOString().slice(0, 7).replace('-
 
 export class Setup {
   /**
-   * @param {{settings: object, onStart: (code: string) => void, onChange: () => void, onReport: () => void}} options
-   *        `settings` is edited in place: {symbols, start, hidePrice}
+   * @param {{settings: object, onStart: (code: string) => void, onChange: () => void, onReport: () => void, capital: () => HTMLElement}} options
+   *        `settings` is edited in place: {symbols, start, from, to, hidePrice}
    */
-  constructor({ settings, onStart, onChange, onReport }) {
+  constructor({ settings, onStart, onChange, onReport, capital }) {
     this.settings = settings;
     this.onChange = onChange;
     /** @type {{symbol: string, range: {from: number, to: number}|null, downloading: boolean}[]} */
@@ -32,6 +33,8 @@ export class Setup {
     this.errors = new Map();
 
     this.list = el('div.rp-symbols');
+    this.capital = capital;
+    this.capitalBox = el('div');
     this.note = el('p.rp-note');
     this.code = el('input.rp-input', { type: 'text', maxlength: '7', placeholder: t('題號'), spellcheck: 'false' });
     this.code.addEventListener('keydown', (e) => {
@@ -43,6 +46,15 @@ export class Setup {
       settings.start = start.value;
       onChange();
     });
+    const day = (id, title) => {
+      const input = el('input.rp-input', { type: 'date', title });
+      input.addEventListener('click', () => input.showPicker());
+      input.addEventListener('change', () => this.setDays({ [id]: input.value }));
+      return input;
+    };
+    this.from = day('from', t('最早從這天開始'));
+    this.to = day('to', t('最晚從這天開始'));
+    this.years = el('div.rp-years');
     const hide = el('input', { type: 'checkbox' });
     hide.checked = settings.hidePrice;
     hide.addEventListener('change', () => {
@@ -61,6 +73,11 @@ export class Setup {
         el('p.rp-dim', { text: t('隨機抽一段歷史，一根一根往前走。幣種和日期會先藏起來，幾點、星期幾和開盤時段照樣看得到。') }),
         el('h2', { text: t('從哪些幣種抽') }),
         this.list,
+        el('h2', { text: t('練習資金') }),
+        this.capitalBox,
+        el('h2', { text: t('從哪段日期抽') }),
+        this.years,
+        el('div.rp-capital', {}, this.from, el('span.rp-dim', { text: t('到') }), this.to),
         el('h2', { text: t('從哪個時間開始') }),
         start,
         el('label.rp-check', {}, hide, t('把價格換算成從 1000 開始（避免看價格認出行情）')),
@@ -84,6 +101,7 @@ export class Setup {
   }
 
   async refresh() {
+    this.capitalBox.replaceChildren(this.capital());
     this.sources = await api().status();
     this.render();
   }
@@ -103,7 +121,45 @@ export class Setup {
     await this.refresh();
   }
 
+  /** Limit the days; an end before the start moves along with it. */
+  setDays(days) {
+    const { settings } = this;
+    Object.assign(settings, days);
+    if (settings.from && settings.to && settings.from > settings.to) {
+      if (days.to === undefined) settings.to = settings.from;
+      else settings.from = settings.to;
+    }
+    this.onChange();
+    this.say('');
+    this.renderDays();
+  }
+
+  /** The calendar's limits, and a button for every year there is something to draw from. */
+  renderDays() {
+    const { settings } = this;
+    const held = this.sources.filter((s) => s.range);
+    const date = (sec) => {
+      const d = new Date(sec * 1000);
+      return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    };
+    const first = held.length ? date(Math.min(...held.map((s) => s.range.from)) + MIN_LOOKBACK) : '';
+    const last = held.length ? date(Math.max(...held.map((s) => s.range.to)) - AHEAD) : '';
+    for (const input of [this.from, this.to]) {
+      input.min = first;
+      input.max = last;
+      input.disabled = !held.length;
+    }
+    this.from.value = settings.from;
+    this.to.value = settings.to;
+    const chip = (text, from, to) =>
+      el('button.rp-btn', { type: 'button', text, class: settings.from === from && settings.to === to ? 'is-active' : '', onclick: () => this.setDays({ from, to }) });
+    const years = [];
+    for (let y = Number(first.slice(0, 4)); held.length && y <= Number(last.slice(0, 4)); y++) years.push(chip(String(y), `${y}-01-01`, `${y}-12-31`));
+    this.years.replaceChildren(chip(t('全部'), '', ''), ...years);
+  }
+
   render() {
+    this.renderDays();
     this.startBtn.disabled = !this.chosen().length;
     this.list.replaceChildren(...this.sources.map((s) => this.row(s)));
   }

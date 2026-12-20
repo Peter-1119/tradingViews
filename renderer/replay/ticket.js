@@ -5,12 +5,12 @@
 
 import { el } from '../util.js';
 import { t } from '../i18n.js';
-import { FEES, MAX_LOSSES, RISKS, sizeOf } from './desk.js';
+import { breakEven, LEVERAGES, MAX_LOSSES, MAX_TAKES, RISKS, sizeOf } from './desk.js';
 
 const COLORS = { entry: '#4f8ff7', stop: '#ed5465', take: '#22c37a' };
 /** Where a fresh draft's prices start, as shares of price: to be dragged to where they belong. */
 const STOP_AWAY = 0.005;
-const TAKE_AWAY = 0.01;
+const TAKES_AWAY = { 1: [0.01], 2: [0.005, 0.01], 3: [0.005, 0.01, 0.015] };
 const LIMIT_AWAY = 0.002;
 
 export const money = (n) =>
@@ -21,22 +21,25 @@ const plain = (price) => (price ? String(Number(price.toPrecision(7))) : '');
 export class Ticket {
   /**
    * @param {{settings: object, onChange: () => void, onPlace: () => void, onCancel: () => void,
-   *          onClose: (fraction: number) => void, onAmend: (patch: object) => void, onRisk: () => void}} on
-   *        `settings.risk` is edited in place
+   *          onClose: (fraction: number) => void, onAmend: (patch: object) => void, onSetting: () => void}} on
+   *        `settings.risk`, `leverage`, `margin` and `takes` are edited in place
    */
   constructor(on) {
     this.on = on;
     this.desk = null;
     this.last = 0;
-    /** {side, type, limit, stop, take, touched} once a side is chosen. */
+    /** {side, type, limit, stop, takes: [price], touched} once a side is chosen. */
     this.draft = null;
     const btn = (label, onclick, cls = '') => el(`button.rp-btn${cls}`, { type: 'button', text: label, onclick });
-    const field = (id, label) => {
-      const input = el('input.rp-input', { type: 'text', inputmode: 'decimal', spellcheck: 'false' });
-      input.addEventListener('change', () => this.set(id, Number(input.value) || 0));
+    const number = (onValue, cls = '') => {
+      const input = el(`input.rp-input${cls}`, { type: 'text', inputmode: 'decimal', spellcheck: 'false' });
+      input.addEventListener('change', () => onValue(Number(input.value) || 0));
       input.addEventListener('keydown', (e) => e.key === 'Enter' && input.blur());
-      this[id] = input;
-      return el('label.rp-field', {}, el('span', { text: label }), input);
+      return input;
+    };
+    const field = (id, label) => {
+      this[id] = number((value) => this.set(id, value));
+      return el('label.rp-field', {}, el('span', { text: label }), this[id]);
     };
 
     this.head = el('div.rp-ticket__rows');
@@ -48,14 +51,54 @@ export class Ticket {
     this.resting = btn(t('限價'), () => this.setType('limit'));
     this.types = el('div.rp-pair', {}, this.market, this.resting);
     this.limitRow = field('limit', t('進場價'));
-    this.prices = el('div', {}, this.limitRow, field('stop', t('止損')), field('take', t('止盈（可留空）')));
-
-    this.risk = el('select.rp-input', {}, RISKS.map((r) => el('option', { value: r, text: `${r * 100}%` })));
-    this.risk.value = on.settings.risk;
-    this.risk.addEventListener('change', () => {
-      on.settings.risk = Number(this.risk.value);
-      on.onRisk();
+    /** One per target: its price, and the share of the position that leaves there. */
+    this.takeRows = Array.from({ length: MAX_TAKES }, (_, i) => {
+      const name = el('span');
+      const share = number((value) => this.setShare(i, value), '.rp-share');
+      share.title = t('這一批出場的比例（%），最後一批是剩下的全部');
+      const price = number((value) => this.set(`take${i}`, value));
+      return { name, share, price, root: el('div.rp-field', {}, name, share, price) };
     });
+    this.prices = el('div', {}, this.limitRow, field('stop', t('止損')), this.takeRows.map((row) => row.root));
+
+    const { takes } = on.settings;
+    this.count = el('select.rp-input', {}, [1, 2, 3].map((n) => el('option', { value: n, text: n === 1 ? t('一次出完') : t('分 {n} 批', { n }) })));
+    this.count.value = takes.count;
+    this.count.addEventListener('change', () => {
+      takes.count = Number(this.count.value);
+      this.draft.touched = false;
+      on.onSetting();
+    });
+    this.even = el('input', { type: 'checkbox' });
+    this.even.checked = takes.even;
+    this.even.addEventListener('change', () => {
+      takes.even = this.even.checked;
+      on.onSetting();
+    });
+    this.evenRow = el('label.rp-check', {}, this.even, t('到 TP1 後，止損移到成本'));
+
+    const choice = (options, value, onValue) => {
+      const select = el('select.rp-input', {}, options.map(([v, text]) => el('option', { value: v, text })));
+      select.value = value;
+      select.addEventListener('change', () => {
+        onValue(select.value);
+        on.onSetting();
+      });
+      return select;
+    };
+    this.leverage = choice(LEVERAGES.map((x) => [x, `${x}x`]), on.settings.leverage, (x) => (on.settings.leverage = Number(x)));
+    this.sizing = choice([['risk', t('照風險算')], ['margin', t('自己填保證金')]], on.settings.margin === null ? 'risk' : 'margin', (x) => {
+      // Begins at what the risk had come to, so that nothing jumps.
+      const size = this.draft && sizeOf(this.planned, this.last, this.desk.equity);
+      on.settings.margin = x === 'risk' ? null : Math.floor((size ? size.margin : 0) * 100) / 100;
+    });
+    this.risk = choice(RISKS.map((r) => [r, `${r * 100}%`]), on.settings.risk, (x) => (on.settings.risk = Number(x)));
+    this.margin = number((x) => {
+      on.settings.margin = x;
+      on.onSetting();
+    });
+    this.riskRow = el('label.rp-field', {}, el('span', { text: t('這筆最多虧') }), this.risk);
+    this.marginRow = el('label.rp-field', {}, el('span', { text: t('保證金（U）') }), this.margin);
     this.reason = el('input.rp-input', { type: 'text', maxlength: '80', list: 'rp-reasons', placeholder: t('例：跌回 1 小時支撐下面') });
     this.reason.addEventListener('keydown', (e) => e.key === 'Enter' && this.reason.blur());
     this.reason.addEventListener('input', () => this.say(''));
@@ -63,7 +106,12 @@ export class Ticket {
     this.plan = el(
       'div',
       {},
-      el('label.rp-field', {}, el('span', { text: t('這筆最多虧') }), this.risk),
+      el('label.rp-field', {}, el('span', { text: t('止盈方式') }), this.count),
+      this.evenRow,
+      el('label.rp-field', {}, el('span', { text: t('槓桿') }), this.leverage),
+      el('label.rp-field', {}, el('span', { text: t('下單金額') }), this.sizing),
+      this.riskRow,
+      this.marginRow,
       el('label.rp-field.rp-field--tall', {}, el('span', { text: t('看到什麼就代表我錯了') }), this.reason, this.reasons)
     );
 
@@ -71,7 +119,7 @@ export class Ticket {
     this.placeBtn = btn(t('下單'), () => on.onPlace(), '.rp-btn--primary');
     this.dropBtn = btn(t('取消'), () => (this.desk.order ? on.onCancel() : this.clear()));
     this.draftBtns = el('div.rp-pair', {}, this.dropBtn, this.placeBtn);
-    this.evenBtn = btn(t('止損移到成本'), () => on.onAmend({ stop: this.breakEven() }));
+    this.evenBtn = btn(t('止損移到成本'), () => on.onAmend({ stop: breakEven(this.desk.position) }));
     this.evenBtn.title = t('移到含手續費不賠的價格');
     this.heldBtns = el(
       'div',
@@ -80,7 +128,7 @@ export class Ticket {
       el('div.rp-pair', {}, this.evenBtn)
     );
     this.error = el('p.rp-note', { role: 'status' });
-    this.root = el('aside.rp-ticket', {}, this.head, this.note, this.sides, this.types, this.prices, this.plan, this.info, this.draftBtns, this.heldBtns, this.error);
+    this.root = el('aside.rp-ticket', {}, this.head, this.note, this.sides, this.types, this.prices, this.plan, this.info, this.error, this.draftBtns, this.heldBtns);
   }
 
   /** A new question's desk; `reasons` are offered from earlier trades. */
@@ -121,28 +169,41 @@ export class Ticket {
     d.limit = this.last * (1 - d.side * LIMIT_AWAY);
     const entry = d.type === 'limit' ? d.limit : this.last;
     d.stop = entry * (1 - d.side * STOP_AWAY);
-    d.take = entry * (1 + d.side * TAKE_AWAY);
+    d.takes = TAKES_AWAY[this.on.settings.takes.count].map((away) => entry * (1 + d.side * away));
   }
 
-  /** A price typed or dragged: the draft's own, or a change to what is on the desk. */
+  /**
+   * A price typed or dragged: the draft's own, or a change to what is on the
+   * desk. `id` is 'limit', 'stop' or 'take0' to 'take2'.
+   */
   set(id, price) {
-    if (!this.desk.flat) this.on.onAmend({ [id]: price });
-    else if (this.draft) {
-      this.draft[id] = price;
+    const n = id.startsWith('take') ? Number(id.slice(4)) : -1;
+    if (!this.desk.flat) {
+      const { takes } = this.desk.position || this.desk.order;
+      this.on.onAmend(n < 0 ? { [id]: price } : { takes: takes.map((x, i) => (i === n ? { ...x, price: price || null } : x)) });
+    } else if (this.draft) {
+      if (n < 0) this.draft[id] = price;
+      else this.draft.takes[n] = price;
       this.draft.touched = true;
       this.on.onChange();
     }
   }
 
-  /** The draft as desk.js takes it. */
-  get planned() {
-    return { ...this.draft, risk: this.on.settings.risk, reason: this.reason.value };
+  setShare(n, percent) {
+    const { count, shares } = this.on.settings.takes;
+    shares[count][n] = percent;
+    this.on.onSetting();
   }
 
-  /** The exit that pays back both fees. */
-  breakEven() {
-    const { entry, side, plan } = this.desk.position;
-    return side > 0 ? (entry * (1 + plan.feeIn)) / (1 - FEES.taker) : (entry * (1 - plan.feeIn)) / (1 + FEES.taker);
+  /** The draft as desk.js takes it. */
+  get planned() {
+    const { count, shares, even } = this.on.settings.takes;
+    const given = (shares[count] || []).map((x) => x / 100);
+    // The last is what the others leave, to the whole percent.
+    const rest = Math.round((1 - given.reduce((sum, x) => sum + x, 0)) * 100) / 100;
+    const takes = this.draft.takes.map((price, i) => ({ price: price || null, share: i < count - 1 ? given[i] : rest }));
+    const { risk, leverage, margin } = this.on.settings;
+    return { ...this.draft, takes, even: even && count > 1, risk, leverage, margin, reason: this.reason.value };
   }
 
   /** @param {{last: number, note: string, off: boolean}} now  `off`: no trading any more on this question */
@@ -150,7 +211,7 @@ export class Ticket {
     this.last = last;
     const { position: p, order: o } = this.desk;
     if (this.draft && !this.draft.touched) this.suggest();
-    const shown = off ? null : p || o || this.draft;
+    const shown = off ? null : p || o || (this.draft && this.planned);
     const planning = !off && !p && !o;
 
     const open = p && !p.practice ? this.desk.openResult(last).net : 0;
@@ -167,7 +228,12 @@ export class Ticket {
     this.placeBtn.hidden = !!o;
     this.heldBtns.hidden = !p;
     this.long.disabled = this.short.disabled = this.desk.locked;
-    if (p) this.evenBtn.disabled = (last - this.breakEven()) * p.side <= 0 || (this.breakEven() - p.stop) * p.side <= 0;
+    if (p) this.evenBtn.disabled = (last - breakEven(p)) * p.side <= 0 || (breakEven(p) - p.stop) * p.side <= 0;
+    this.evenRow.hidden = this.on.settings.takes.count < 2;
+    const { margin } = this.on.settings;
+    this.riskRow.hidden = margin !== null;
+    this.marginRow.hidden = margin === null;
+    if (document.activeElement !== this.margin) this.margin.value = margin ?? '';
 
     const on = (node, active) => node.classList.toggle('is-active', !!active);
     on(this.long, shown && shown.side > 0);
@@ -175,9 +241,24 @@ export class Ticket {
     on(this.market, shown && shown.type === 'market');
     on(this.resting, shown && shown.type === 'limit');
     if (shown) {
-      for (const id of ['limit', 'stop', 'take']) {
-        if (document.activeElement !== this[id]) this[id].value = plain(shown[id]);
-      }
+      const fill = (input, value) => {
+        if (document.activeElement !== input) input.value = value;
+      };
+      fill(this.limit, plain(shown.limit));
+      fill(this.stop, plain(shown.stop));
+      this.takeRows.forEach((row, i) => {
+        const x = shown.takes[i];
+        row.root.hidden = !x;
+        if (!x) return;
+        const single = shown.takes.length === 1;
+        const gone = !!p && i < p.hits;
+        row.name.textContent = single ? t('止盈（可留空）') : gone ? `TP${i + 1} ✓` : `TP${i + 1}`;
+        row.share.hidden = single;
+        row.share.disabled = !planning || i === shown.takes.length - 1;
+        row.price.disabled = gone;
+        fill(row.share, `${Math.round(x.share * 100)}`);
+        fill(row.price, plain(x.price));
+      });
     }
     this.rows(this.info, shown ? this.figures(p, o, last) : []);
   }
@@ -193,17 +274,20 @@ export class Ticket {
         [p.side > 0 ? t('做多') : t('做空'), plain(p.entry)],
         [t('現在平倉'), `${money(net)} U · ${inR(r)}`, net >= 0 ? 'is-up' : 'is-down'],
         [t('剩餘部位'), `${Math.round((p.qty / p.size) * 100)}%`],
+        [t('占用保證金'), `${money((p.qty * p.entry) / p.leverage)} U · ${p.leverage}x`],
       ];
     }
     const plan = o || this.planned;
     if (!(plan.stop > 0)) return [];
     const s = sizeOf(plan, last, this.desk.equity);
+    const part = (u) => `${((u / this.desk.equity) * 100).toFixed(1)}%`;
     const list = [
-      [t('部位價值'), `${money(s.notional)} U · ${s.leverage.toFixed(1)}x`],
-      [t('打到止損'), `${money(-s.loss)} U`, 'is-down'],
+      [t('部位價值'), `${money(s.notional)} U`],
+      [t('占用保證金'), `${money(s.margin)} U · ${part(s.margin)}`],
+      [t('打到止損'), `${money(-s.loss)} U · ${part(s.loss)}`, 'is-down'],
     ];
-    if (s.ratio !== null) list.push([t('打到止盈'), `${money(s.reward)} U · ${inR(s.ratio)}`, s.reward > 0 ? 'is-up' : 'is-down']);
-    if (s.capped) list.push([t('止損太近'), t('已用到 20 倍上限')]);
+    if (s.ratio !== null) list.push([t('全部打到止盈'), `${money(s.reward)} U · ${inR(s.ratio)}`, s.reward > 0 ? 'is-up' : 'is-down']);
+    if (s.capped) list.push([t('槓桿不夠'), t('資金 × 槓桿只放得下這麼多')]);
     if (o) list.push([t('狀態'), t('等待成交')]);
     return list;
   }
@@ -211,7 +295,7 @@ export class Ticket {
   /** The lines to draw for what is planned, working or open. */
   lines(last) {
     const { position: p, order: o } = this.desk;
-    const x = p || o || this.draft;
+    const x = p || o || (this.draft && this.planned);
     if (!x) return [];
     const dash = p ? null : [6, 4];
     const entry = p ? p.entry : x.type === 'limit' ? x.limit : last;
@@ -220,7 +304,11 @@ export class Ticket {
     if (p) out.push({ id: 'entry', price: entry, color: COLORS.entry, label: p.side > 0 ? t('做多') : t('做空') });
     else if (x.type === 'limit') out.push({ id: 'limit', price: entry, color: COLORS.entry, label: t('限價'), drag: true, dash });
     if (x.stop > 0) out.push({ id: 'stop', price: x.stop, color: COLORS.stop, label: `${t('止損')} ${away(x.stop)}`, drag: true, dash });
-    if (x.take > 0) out.push({ id: 'take', price: x.take, color: COLORS.take, label: `${t('止盈')} ${away(x.take)}`, drag: true, dash });
+    x.takes.forEach(({ price, share }, i) => {
+      if (!(price > 0) || (p && i < p.hits)) return;
+      const label = x.takes.length === 1 ? `${t('止盈')} ${away(price)}` : `TP${i + 1} ${away(price)} · ${Math.round(share * 100)}%`;
+      out.push({ id: `take${i}`, price, color: COLORS.take, label, drag: true, dash });
+    });
     return out;
   }
 }

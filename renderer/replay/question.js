@@ -30,16 +30,17 @@ export function isOpenDay(anchor, openSec) {
 
 /**
  * @param {{symbol: string, range: {from: number, to: number}}[]} sources
- * @param {{start?: string, random?: () => number}} [options]
- * @returns {{symbol: string, start: number} | null} null when no source is long enough
+ * @param {{start?: string, from?: number, to?: number, random?: () => number}} [options]
+ *        `from`, `to`: questions start between these, in seconds
+ * @returns {{symbol: string, start: number} | null} null when there is no such moment
  */
-export function pick(sources, { start = 'any', random = Math.random } = {}) {
+export function pick(sources, { start = 'any', from = 0, to = Infinity, random = Math.random } = {}) {
   // Each symbol by the time it has to offer, so every eligible moment is as
   // likely as any other.
   const spans = sources
     .filter((s) => s.range)
-    .map((s) => ({ symbol: s.symbol, from: s.range.from + MIN_LOOKBACK, to: s.range.to - AHEAD }))
-    .filter((s) => s.to > s.from + 7 * DAY);
+    .map((s) => ({ symbol: s.symbol, from: Math.max(from, s.range.from + MIN_LOOKBACK), to: Math.min(to, s.range.to - AHEAD) }))
+    .filter((s) => s.to > s.from);
   const total = spans.reduce((sum, s) => sum + s.to - s.from, 0);
   if (!total) return null;
   const anchor = STARTS[start] || null;
@@ -48,11 +49,24 @@ export function pick(sources, { start = 'any', random = Math.random } = {}) {
     let at = random() * total;
     const span = spans.find((s) => (at -= s.to - s.from) < 0) || spans[spans.length - 1];
     const sec = span.to + Math.min(0, at);
-    if (!anchor) return { symbol: span.symbol, start: Math.floor(sec / STEP) * STEP };
+    if (!anchor) return { symbol: span.symbol, start: Math.max(Math.ceil(span.from / STEP), Math.floor(sec / STEP)) * STEP };
     const open = periodStart('D', anchor, sec * 1000) / 1000;
     if (isOpenDay(anchor, open) && open - LEAD >= span.from) return { symbol: span.symbol, start: open - LEAD };
   }
   return null;
+}
+
+/**
+ * The seconds two calendar days span, the last one included; '' leaves an end
+ * open. Days are the computer's own.
+ * @param {string} from 'YYYY-MM-DD'
+ */
+export function daysBetween(from, to) {
+  const at = (day, add) => {
+    const [y, m, d] = day.split('-').map(Number);
+    return new Date(y, m - 1, d + add).getTime() / 1000;
+  };
+  return { from: from ? at(from, 0) : 0, to: to ? at(to, 1) - 1 : Infinity };
 }
 
 /* ---------------------------------------------------------------- codes */

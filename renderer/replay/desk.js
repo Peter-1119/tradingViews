@@ -12,8 +12,15 @@
  * both, a limit order filled only when price trades through it, no target on
  * the bar that filled it, and a gap past the stop fills at the open.
  *
- * Fees are the paper account's. There is no liquidation to model: size is
- * capped so that the stop comes long before it.
+ * A position can leave in up to three parts, at `takes`: [{price, share}],
+ * nearest first. The last takes whatever is left, or has no price and lets it
+ * run. Beside each trade run copies of it -- the plan untouched by hand, and
+ * one leaving whole at each target -- so that what scaling out or closing early
+ * was worth can be told from the same candles.
+ *
+ * Fees are the paper account's, and so is cross margin: leverage sets how much
+ * of the balance a position ties up, not what it can lose. There is no
+ * liquidation to model, since a loss of 1% at the stop comes long before it.
  */
 
 import { t } from '../i18n.js';
@@ -21,15 +28,19 @@ import { t } from '../i18n.js';
 export const FEES = Object.freeze({ maker: 0.0002, taker: 0.0005 });
 export const RISKS = Object.freeze([0.0025, 0.005, 0.01]);
 export const MAX_RISK = 0.01;
-export const MAX_LEVERAGE = 20;
+export const LEVERAGES = Object.freeze([1, 2, 3, 5, 10, 20, 50, 100]);
+export const MAX_TAKES = 3;
 /** Losses on one question that end its trading, and how much of the risk counts as one. */
 export const MAX_LOSSES = 2;
 const LOSS_R = -0.5;
 
 /**
  * What a plan comes to: `loss` is all of it, fees included, if the stop fills
- * at its price.
- * @param {{side: 1|-1, type: 'market'|'limit', limit?: number, stop: number, take?: number|null, risk: number}} plan
+ * at its price. The size is what loses `risk` of the balance there, as far as
+ * balance times leverage goes; or, with a `margin` given, that times leverage.
+ * @param {{side: 1|-1, type: 'market'|'limit', limit?: number, stop: number,
+ *   takes: {price: number|null, share: number}[], risk: number,
+ *   leverage: number, margin?: number|null}} plan
  */
 export function sizeOf(plan, last, equity) {
   const limit = plan.type === 'limit';
@@ -37,19 +48,25 @@ export function sizeOf(plan, last, equity) {
   const feeIn = limit ? FEES.maker : FEES.taker;
   const unit = Math.abs(entry - plan.stop) + entry * feeIn + plan.stop * FEES.taker;
   const wanted = (equity * Math.min(plan.risk, MAX_RISK)) / unit;
-  const most = (equity * MAX_LEVERAGE) / entry;
-  const qty = Math.min(wanted, most);
+  const most = (equity * plan.leverage) / entry;
+  const own = Number.isFinite(plan.margin);
+  const qty = own ? (plan.margin * plan.leverage) / entry : Math.min(wanted, most);
   const loss = qty * unit;
-  const reward = plan.take ? qty * (Math.abs(plan.take - entry) - entry * feeIn - plan.take * FEES.taker) : null;
+  const aims = plan.takes.filter((x) => x.price);
+  const reward = aims.length
+    ? aims.reduce((sum, x) => sum + qty * x.share * (Math.abs(x.price - entry) - entry * feeIn - x.price * FEES.taker), 0)
+    : null;
   return {
     entry,
     qty,
     loss,
     reward,
     notional: qty * entry,
-    leverage: (qty * entry) / equity,
+    margin: (qty * entry) / plan.leverage,
+    /** The margin that would lose the most a trade may. */
+    mostMargin: Math.min(equity, (equity * MAX_RISK * entry) / unit / plan.leverage),
     ratio: reward === null ? null : reward / loss,
-    capped: wanted > most,
+    capped: !own && wanted > most,
   };
 }
 
@@ -59,8 +76,8 @@ export class Desk {
     this.position = null;
     this.order = null;
     this.losses = 0;
-    /** Trades closed by hand, followed to where their plan would have ended. */
-    this.ghosts = [];
+    /** [{trade, runs: [{p, r}]}]: the copies, kept going after their trade until each has ended. */
+    this.tracks = [];
   }
 
   get locked() {
@@ -75,14 +92,24 @@ export class Desk {
   check(plan, last) {
     if (this.position) return t('一次只能有一筆部位，不能加碼');
     if (this.locked) return t('這一題已經虧損兩次，先停手，換下一題');
-    const { side, type, limit, stop, take } = plan;
+    const { side, type, limit, stop, takes } = plan;
     if (type === 'limit' && !(limit > 0 && (last - limit) * side > 0)) {
       return side > 0 ? t('限價做多要低於現價') : t('限價做空要高於現價');
     }
     const entry = type === 'limit' ? limit : last;
     if (!(stop > 0)) return t('要先設止損');
     if ((entry - stop) * side <= 0) return side > 0 ? t('做多的止損要低於進場價') : t('做空的止損要高於進場價');
-    if (take && (take - entry) * side <= 0) return side > 0 ? t('做多的止盈要高於進場價') : t('做空的止盈要低於進場價');
+    if (takes.some((x) => x.price && (x.price - entry) * side <= 0)) return side > 0 ? t('做多的止盈要高於進場價') : t('做空的止盈要低於進場價');
+    const order = misordered(takes, side);
+    if (order) return order;
+    if (takes.some((x) => !(x.share > 0))) return t('每一批的比例都要大於 0，加起來不超過 100%');
+    const size = sizeOf(plan, last, this.equity);
+    if (!(size.qty > 0)) return t('先填要用多少保證金');
+    if (size.margin > this.equity * (1 + 1e-9)) return t('保證金超過練習資金');
+    if (size.loss > this.equity * MAX_RISK * (1 + 1e-9)) {
+      const most = Math.floor(size.mostMargin * 100) / 100;
+      return t('打到止損會虧 {p}%，上限是 1%。保證金最多 {most} U，或把止損拉近', { p: ((size.loss / this.equity) * 100).toFixed(1), most });
+    }
     if (!String(plan.reason || '').trim()) return t('先寫下：看到什麼就代表我錯了');
     return null;
   }
@@ -92,7 +119,7 @@ export class Desk {
     const error = this.check(plan, last);
     if (error) return error;
     const { qty, loss } = sizeOf(plan, last, this.equity);
-    const order = { ...plan, take: plan.take || null, reason: plan.reason.trim(), qty, loss };
+    const order = { ...plan, reason: plan.reason.trim(), qty, loss };
     if (plan.type === 'limit') this.order = order;
     else this.#open(order, last, FEES.taker, time);
     return null;
@@ -102,7 +129,7 @@ export class Desk {
     this.order = null;
   }
 
-  /** Move the stop, the target or a working order's price. Returns an error text or null. */
+  /** Move the stop, the targets or a working order's price. Returns an error text or null. */
   amend(patch, last) {
     if (this.order) {
       const plan = { ...this.order, ...patch };
@@ -119,16 +146,37 @@ export class Desk {
       if ((last - patch.stop) * p.side <= 0) return t('止損已經越過現價，要出場請按平倉');
       p.stop = patch.stop;
     }
-    if (patch.take !== undefined) {
-      if (patch.take && (patch.take - last) * p.side <= 0) return t('止盈已經越過現價，要出場請按平倉');
-      p.take = patch.take || null;
+    if (patch.takes) {
+      const left = patch.takes.slice(p.hits);
+      if (left.some((x) => x.price && (x.price - last) * p.side <= 0)) return t('止盈已經越過現價，要出場請按平倉');
+      const order = misordered(patch.takes, p.side);
+      if (order) return order;
+      p.takes = patch.takes;
     }
     return null;
   }
 
   /** Close `fraction` of what was opened. Returns the finished trade, or null while some is left. */
   close(last, time, { fraction = 1, why = 'manual' } = {}) {
-    return this.position ? this.#exit(this.position.size * fraction, last, time, why) : null;
+    const p = this.position;
+    return p && leave(p, p.size * fraction, last) ? this.#finish(time, why) : null;
+  }
+
+  /** The question is over: everything ends at `last`, the copies too. Returns the trade it finished, if any. */
+  end(last, time) {
+    this.order = null;
+    const trade = this.close(last, time, { why: 'end' });
+    for (const { runs } of this.tracks) {
+      for (const run of runs) if (run.r === null && leave(run.p, run.p.qty, last)) run.r = result(run.p);
+    }
+    this.#note();
+    return trade;
+  }
+
+  /** Nothing more to follow: the prices are about to be others. */
+  forget() {
+    this.order = null;
+    this.tracks = [];
   }
 
   /** What the position would come to if closed at `last`, in money and in R. */
@@ -141,12 +189,13 @@ export class Desk {
 
   /**
    * One 5m bar goes by.
-   * @returns {{filled: boolean, trade: object|null, settled: object[]}} a limit
-   *          order filled; a trade finished; earlier trades whose plan has now ended
+   * @returns {{filled: boolean, hit: boolean, trade: object|null, settled: object[]}}
+   *          a limit order filled; a target reached with some left; a trade
+   *          finished; trades one of whose copies has now ended
    */
   onBar(bar) {
     const time = bar.time + 300;
-    const out = { filled: false, trade: null, settled: this.#follow(bar) };
+    const out = { filled: false, hit: false, trade: null, settled: [] };
     // Was the position there for all of the bar?
     let whole = true;
     const o = this.order;
@@ -157,76 +206,73 @@ export class Desk {
       out.filled = true;
     }
     const p = this.position;
-    if (!p) return out;
-    const against = p.side > 0 ? bar.low : bar.high;
-    const along = p.side > 0 ? bar.high : bar.low;
-    if ((p.stop - against) * p.side >= 0) {
-      const price = stopFill(p.side, p.stop, bar);
-      this.#reach(price);
-      out.trade = this.#exit(p.qty, price, time, 'sl');
-      return out;
+    const newest = p && this.tracks[this.tracks.length - 1];
+    if (p) {
+      const before = p.hits;
+      const why = pass(p, bar, whole);
+      if (why) out.trade = this.#finish(time, why);
+      else out.hit = p.hits > before;
     }
-    this.#reach(against);
-    if (!whole) return out;
-    if (p.take && (along - p.take) * p.side >= 0) {
-      this.#reach(p.take);
-      out.trade = this.#exit(p.qty, p.take, time, 'tp');
-    } else this.#reach(along);
+    for (const track of this.tracks) {
+      for (const run of track.runs) if (run.r === null && pass(run.p, bar, track === newest ? whole : true)) run.r = result(run.p);
+    }
+    out.settled = this.#note();
     return out;
   }
 
   #open(order, price, feeIn, time) {
-    this.position = {
+    const p = {
       side: order.side,
       size: order.qty,
       qty: order.qty,
       entry: price,
+      leverage: order.leverage,
+      feeIn,
       stop: order.stop,
-      take: order.take,
-      /** As first placed, whatever is moved later. */
-      plan: { stop: order.stop, take: order.take, feeIn },
+      takes: order.takes,
+      /** Targets reached so far. */
+      hits: 0,
+      /** Move the stop to break-even at the first one. */
+      even: !!order.even,
       risk: order.loss,
-      reason: order.reason,
-      practice: !!order.practice,
-      session: order.session || '',
-      openedAt: time,
       gross: 0,
       fees: order.qty * price * feeIn,
       exitValue: 0,
       best: 0,
       worst: 0,
     };
+    const runs = [{ p: { ...p }, r: null }];
+    if (p.takes.length > 1) {
+      for (const x of p.takes) if (x.price) runs.push({ p: { ...p, takes: [{ price: x.price, share: 1 }], even: false }, r: null });
+    }
+    this.tracks.push({ trade: null, runs });
+    this.position = Object.assign(p, {
+      plan: { stop: order.stop, takes: order.takes },
+      reason: order.reason,
+      practice: !!order.practice,
+      session: order.session || '',
+      openedAt: time,
+    });
   }
 
-  /** The furthest the position has been each way, in R before fees. */
-  #reach(price) {
+  #finish(time, why) {
     const p = this.position;
-    const r = ((price - p.entry) * p.side * p.size) / p.risk;
-    p.best = Math.max(p.best, r);
-    p.worst = Math.min(p.worst, r);
-  }
-
-  #exit(wanted, price, time, why) {
-    const p = this.position;
-    const qty = wanted > p.qty * 0.999999 ? p.qty : wanted;
-    p.gross += (price - p.entry) * p.side * qty;
-    p.fees += price * qty * FEES.taker;
-    p.exitValue += price * qty;
-    p.qty -= qty;
-    if (p.qty > 0) return null;
     this.position = null;
     const net = p.gross - p.fees;
     const trade = {
       side: p.side,
       size: p.size,
+      leverage: p.leverage,
       entry: p.entry,
       exit: p.exitValue / p.size,
       stop: p.plan.stop,
-      take: p.plan.take,
+      takes: p.plan.takes,
+      even: p.even,
+      hits: p.hits,
       risk: p.risk,
       fees: p.fees,
       net,
-      r: net / p.risk,
+      r: result(p),
       best: p.best,
       worst: p.worst,
       openedAt: p.openedAt,
@@ -235,29 +281,93 @@ export class Desk {
       reason: p.reason,
       practice: p.practice,
       session: p.session,
-      /** In R, what the first stop and target would have made if left alone; known later, if at all. */
+      /** In R: the plan as first placed and left alone; and leaving whole at each target. Null until known. */
       planR: null,
+      alt: [],
     };
+    this.tracks[this.tracks.length - 1].trade = trade;
+    this.#note();
     if (!trade.practice) this.equity += net;
     if (trade.r <= LOSS_R) this.losses += 1;
-    if (why === 'manual' && trade.take) this.ghosts.push({ trade, feeIn: p.plan.feeIn });
     return trade;
   }
 
-  #follow(bar) {
-    const settled = [];
-    this.ghosts = this.ghosts.filter(({ trade, feeIn }) => {
-      const { side, stop, take, entry, size, risk } = trade;
-      const stopped = side > 0 ? bar.low <= stop : bar.high >= stop;
-      const reached = side > 0 ? bar.high >= take : bar.low <= take;
-      if (!stopped && !reached) return true;
-      const exit = stopped ? stopFill(side, stop, bar) : take;
-      trade.planR = (size * ((exit - entry) * side - entry * feeIn - exit * FEES.taker)) / risk;
-      settled.push(trade);
-      return false;
+  /** Write what the copies have come to on their trades, and drop those all ended. Returns the trades changed. */
+  #note() {
+    const changed = [];
+    this.tracks = this.tracks.filter(({ trade, runs }) => {
+      if (!trade) return true;
+      const [plan, ...alt] = runs.map((run) => run.r);
+      if (plan !== trade.planR || alt.some((r, i) => r !== trade.alt[i])) {
+        trade.planR = plan;
+        trade.alt = alt;
+        changed.push(trade);
+      }
+      return runs.some((run) => run.r === null);
     });
-    return settled;
+    return changed;
   }
+}
+
+/** Why targets are not in order, or null: nearest first, and only the last may be left open. */
+function misordered(takes, side) {
+  for (let i = 1; i < takes.length; i++) {
+    if (!takes[i - 1].price) return t('只有最後一批可以不設止盈');
+    if (takes[i].price && (takes[i].price - takes[i - 1].price) * side <= 0) return t('止盈要由近到遠：TP1、TP2、TP3');
+  }
+  return null;
+}
+
+/** The exit that pays back both fees. */
+export function breakEven({ entry, side, feeIn }) {
+  return side > 0 ? (entry * (1 + feeIn)) / (1 - FEES.taker) : (entry * (1 - feeIn)) / (1 + FEES.taker);
+}
+
+const result = (p) => (p.gross - p.fees) / p.risk;
+
+/** Take up to `wanted` out of a position at `price`. True when nothing is left. */
+function leave(p, wanted, price) {
+  const qty = wanted > p.qty * 0.999999 ? p.qty : wanted;
+  p.gross += (price - p.entry) * p.side * qty;
+  p.fees += price * qty * FEES.taker;
+  p.exitValue += price * qty;
+  p.qty -= qty;
+  return p.qty === 0;
+}
+
+/** The furthest a position has been each way, in R before fees, had all of it stayed. */
+function reach(p, price) {
+  const r = ((price - p.entry) * p.side * p.size) / p.risk;
+  p.best = Math.max(p.best, r);
+  p.worst = Math.min(p.worst, r);
+}
+
+/**
+ * A bar passes over a position. `whole`: it was there from the bar's open.
+ * @returns {'sl'|'tp'|null} what ended it
+ */
+function pass(p, bar, whole) {
+  const against = p.side > 0 ? bar.low : bar.high;
+  const along = p.side > 0 ? bar.high : bar.low;
+  if ((p.stop - against) * p.side >= 0) {
+    const price = stopFill(p.side, p.stop, bar);
+    reach(p, price);
+    leave(p, p.qty, price);
+    return 'sl';
+  }
+  reach(p, against);
+  if (!whole) return null;
+  for (let x = p.takes[p.hits]; x && x.price && (along - x.price) * p.side >= 0; x = p.takes[p.hits]) {
+    reach(p, x.price);
+    p.hits += 1;
+    if (leave(p, p.hits === p.takes.length ? p.qty : p.size * x.share, x.price)) return 'tp';
+    if (p.hits === 1 && p.even) p.stop = p.side > 0 ? Math.max(p.stop, breakEven(p)) : Math.min(p.stop, breakEven(p));
+  }
+  reach(p, along);
+  // A stop moved up within the bar was certainly passed again if the bar closed behind it.
+  if ((p.stop - bar.close) * p.side < 0) return null;
+  leave(p, p.qty, p.stop);
+  return 'sl';
 }
 
 /** Where a stop fills: at its price, or at the open of a bar that gapped past it. */

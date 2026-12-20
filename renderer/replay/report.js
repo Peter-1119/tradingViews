@@ -19,6 +19,12 @@ const SESSIONS = [
 /** Trades listed, newest first, and how few say nothing yet. */
 const SHOWN = 200;
 const FEW = 30;
+/** "TP1 → stop" for a trade that left in parts. */
+const exitOf = (x) => {
+  const why = WHY[x.why] || x.why;
+  if (!x.hits || x.takes.length < 2) return why;
+  return x.why === 'tp' ? `TP${x.hits}` : `TP${x.hits} → ${why}`;
+};
 const percent = (x) => `${(x * 100).toFixed(1)}%`;
 
 function table(heads, rows) {
@@ -29,6 +35,30 @@ function table(heads, rows) {
     el('thead', {}, el('tr', {}, heads.map((text) => el('th', { text })))),
     el('tbody', {}, rows.map((r) => el('tr', {}, r.map(cell))))
   );
+}
+
+/**
+ * The balance, and starting over with another. That wipes the record, so with
+ * trades in it the first press only arms the button.
+ */
+export function capitalRow(record, onReset) {
+  const { capital, equity, trades } = record.data;
+  const amount = el('input.rp-input', { type: 'number', min: '10', step: '100', value: String(capital) });
+  let armed = !trades.length;
+  const button = el('button.rp-btn', {
+    type: 'button',
+    text: t('改本金，重新開始'),
+    onclick: () => {
+      if (!(Number(amount.value) >= 10)) return;
+      if (armed) {
+        onReset(Number(amount.value));
+        return;
+      }
+      armed = true;
+      button.textContent = t('確定清掉全部紀錄？');
+    },
+  });
+  return el('div.rp-capital', {}, el('span', { text: t('現在 {equity} U', { equity: money(equity) }) }), el('span.rp-dim', { text: t('本金（U）') }), amount, button);
 }
 
 export class Report {
@@ -68,11 +98,17 @@ export class Report {
           ? t('{n} 筆手動平倉：實際 {actual}，照原本的止損止盈會是 {plan}。', { n: s.early.count, actual: inR(s.early.r), plan: inR(s.early.planR) })
           : t('還沒有可以比較的單。手動平倉後繼續播放，碰到原本的止損或止盈時會記下來。'),
       }),
+      this.pending(s.early.pending),
+      ...this.scaled(s),
       el('h2', { text: t('進場時段') }),
       s.count ? this.sessions(s) : el('p.rp-dim', { text: t('還沒有交易') }),
       el('h2', { text: t('交易紀錄') }),
       this.trades(trades),
-      this.resetRow(capital)
+      el('h2', { text: t('練習資金') }),
+      capitalRow(this.on.record, (amount) => {
+        this.on.onReset(amount);
+        this.show();
+      })
     );
     this.root.hidden = false;
   }
@@ -94,6 +130,32 @@ export class Report {
     );
   }
 
+  /** How many trades are left out because the question was not played far enough. */
+  pending(n) {
+    return n ? el('p.rp-dim', { text: t('另有 {n} 筆沒有播到見分曉，沒算進去。出場後多播一段再換題，比較才準。', { n }) }) : '';
+  }
+
+  /** Leaving in parts against leaving whole at one of the same targets. */
+  scaled(s) {
+    const groups = Object.entries(s.scaled);
+    if (!groups.length) return [];
+    return [
+      el('h2', { text: t('分批止盈') }),
+      el('p.rp-dim', { text: t('同樣的進場和止損，如果全部在同一個止盈出場會怎樣。都照下單時的計畫算，不含手動調整。') }),
+      ...groups.flatMap(([n, { count, pending, ways }]) => {
+        const names = [t('分 {n} 批', { n }), ...ways.slice(1).map((_, i) => t('全部在 TP{n}', { n: i + 1 }))];
+        const best = Math.max(...ways.map((w) => w.r));
+        const rows = ways.map((w, i) => [
+          names[i],
+          el('b', { text: inR(w.r), class: w.r === best && w.r > 0 ? 'is-up' : '' }),
+          inR(w.r / count),
+          percent(w.wins / count),
+        ]);
+        return [count ? table([t('{n} 筆', { n: count }), t('總和'), t('平均每筆'), t('賺錢的比例')], rows) : '', this.pending(pending)];
+      }),
+    ];
+  }
+
   sessions(s) {
     const rows = SESSIONS.filter(([id]) => s.sessions[id]).map(([id, name]) => {
       const x = s.sessions[id];
@@ -109,34 +171,14 @@ export class Report {
       .map((x) => [
         el('button.rp-link', { type: 'button', text: x.code, title: t('重練這一題'), onclick: () => this.on.onReplay(x.code) }),
         x.side > 0 ? t('做多') : t('做空'),
+        `${money(x.size * x.entry)}${x.leverage ? ` · ${x.leverage}x` : ''}`,
         el('b', { text: inR(x.r), class: x.net > 0 ? 'is-up' : 'is-down' }),
         money(x.net),
-        WHY[x.why] || x.why,
+        exitOf(x),
         `${inR(x.best)} / ${inR(x.worst)}`,
         Number.isFinite(x.planR) ? inR(x.planR) : '—',
         x.reason,
       ]);
-    return table([t('題號'), t('方向'), t('結果'), 'U', t('出場'), t('最好／最差'), t('照原計畫'), t('看到什麼就代表我錯了')], rows);
-  }
-
-  /** It wipes the record, so the first press only arms the button. */
-  resetRow(capital) {
-    const amount = el('input.rp-input', { type: 'number', min: '10', step: '10', value: String(capital) });
-    let armed = false;
-    const button = el('button.rp-btn', {
-      type: 'button',
-      text: t('重新開始'),
-      onclick: () => {
-        if (!(Number(amount.value) >= 10)) return;
-        if (armed) {
-          this.on.onReset(Number(amount.value));
-          this.show();
-          return;
-        }
-        armed = true;
-        button.textContent = t('確定清掉全部紀錄？');
-      },
-    });
-    return el('div.rp-setup__go', {}, el('span.rp-dim', { text: t('練習本金（U）') }), amount, button);
+    return table([t('題號'), t('方向'), t('部位價值'), t('結果'), 'U', t('出場'), t('最好／最差'), t('照原計畫'), t('看到什麼就代表我錯了')], rows);
   }
 }
