@@ -4,13 +4,15 @@
  * list behind them is drawings.js, shared by the panels.
  *
  * A trend line or a box is dragged out, or given as two clicks. Ctrl snaps to
- * the nearest open, high, low or close, as on the cards.
+ * the nearest open, high, low or close; Shift keeps a line level or upright and
+ * a move to one direction. Shift and drag anywhere else measures. All as on the
+ * cards.
  */
 
 import { el } from '../util.js';
 import { t } from '../i18n.js';
 import { DRAWING_COLORS } from '../drawing-colors.js';
-import { moved } from './drawings.js';
+import { moved, reference } from './drawings.js';
 
 /** Less than this between press and release is a click, not a drag. */
 const CLICK_PX = 4;
@@ -25,9 +27,11 @@ export class DrawingLayer {
     this.box = box;
     this.card = card;
     this.drawings = drawings;
-    /** The press under way: {hit, from, x, y, original} for a grab, {x, y} for a new one. */
+    /** The press under way: {hit, from, x, y, original} for a grab, {x, y} for a new one, {measure} for a measure. */
     this.press = null;
     this.menu = null;
+    /** Where the pointer was last, for the keys. */
+    this.last = null;
 
     const listen = (target, type, fn, capture = false) => {
       target.addEventListener(type, fn, capture);
@@ -38,6 +42,8 @@ export class DrawingLayer {
     listen(box, 'mousedown', (e) => this.onDown(e), true);
     listen(window, 'mousemove', (e) => this.onMove(e));
     listen(window, 'mouseup', (e) => this.onUp(e));
+    listen(window, 'keydown', (e) => this.onKey(e));
+    listen(window, 'keyup', (e) => this.onKey(e));
     listen(box, 'dblclick', (e) => this.onDouble(e), true);
     listen(box, 'contextmenu', (e) => this.onContext(e));
     listen(window, 'mousedown', (e) => this.menu && !this.menu.contains(e.target) && this.closeMenu(), true);
@@ -73,13 +79,22 @@ export class DrawingLayer {
     // Prevented: an order line took it.
     if (e.button !== 0 || e.defaultPrevented || !p.inside) return;
     const { drawings } = this;
+    this.clearMeasure();
+    if (e.shiftKey && drawings.tool !== 'trend' && !drawings.draft) {
+      const from = this.card.pointAt(p.x, p.y, { magnet: e.ctrlKey });
+      if (!from) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.press = { measure: { from, to: from } };
+      return;
+    }
     const at = this.anchor(p, e);
     if (!at) return;
     if (drawings.tool !== 'cursor') {
       e.preventDefault();
       e.stopPropagation();
       if (drawings.tool === 'level') drawings.put({ kind: 'level', color: null, a: at });
-      else if (drawings.draft) drawings.put({ ...drawings.draft, b: at });
+      else if (drawings.draft) drawings.put({ ...drawings.draft, b: this.end(p, e) });
       else {
         this.press = { x: p.x, y: p.y };
         drawings.setDraft({ id: '__draft__', kind: drawings.tool, color: null, a: at, b: at });
@@ -96,21 +111,10 @@ export class DrawingLayer {
   }
 
   onMove(e) {
-    const { drawings, press } = this;
+    this.last = { clientX: e.clientX, clientY: e.clientY };
+    if (this.follow(e)) return;
+    const { drawings } = this;
     const p = this.point(e);
-    if (press && press.hit) {
-      if (!press.going && Math.hypot(p.x - press.x, p.y - press.y) < CLICK_PX) return;
-      press.going = true;
-      const to = this.anchor(p, e);
-      if (to) drawings.setDraft(moved(press.original, press.hit, press.from, to));
-      return;
-    }
-    if (drawings.draft && drawings.tool !== 'cursor') {
-      // Follows the pointer on whichever panel it is over.
-      const to = (press || p.inside) && this.anchor(p, e);
-      if (to) drawings.setDraft({ ...drawings.draft, b: to });
-      return;
-    }
     const hit = p.inside && drawings.tool === 'cursor' && this.box.contains(e.target) ? this.hit(p) : null;
     this.card.trends.setActive(hit ? hit.id : null);
     this.card.rects.setActive(hit ? hit.id : null);
@@ -118,10 +122,65 @@ export class DrawingLayer {
     this.box.classList.toggle('is-over', !!hit);
   }
 
+  /**
+   * What is being drawn, moved or measured follows the pointer; false when
+   * there is no such thing. Also asked when Ctrl or Shift goes down or up.
+   */
+  follow(e) {
+    const { drawings, press, card } = this;
+    const p = this.point(e);
+    if (press && press.measure) {
+      press.measure.to = card.pointAt(p.x, p.y, { magnet: e.ctrlKey }) || press.measure.to;
+      card.measureLayer.set({ ...press.measure });
+      return true;
+    }
+    if (press && press.hit) {
+      if (!press.going && Math.hypot(p.x - press.x, p.y - press.y) < CLICK_PX) return true;
+      press.going = true;
+      const ref = reference(press.original, press.hit);
+      // The whole of a shape is moved by an offset, which a snap would upset.
+      let to = ref || press.hit.part === 'level' ? this.anchor(p, e) : card.anchorAt(p.x, p.y);
+      if (to && e.shiftKey && press.hit.part !== 'level') to = this.straighten(ref || press.from, to, p);
+      if (to) drawings.setDraft(moved(press.original, press.hit, press.from, to));
+      return true;
+    }
+    const { draft } = drawings;
+    if (!draft || drawings.tool === 'cursor') return false;
+    // On whichever panel the pointer is over.
+    const to = (press || p.inside) && this.end(p, e);
+    if (to) drawings.setDraft({ ...draft, b: to });
+    return true;
+  }
+
+  /** The far end of the new line or box; Shift keeps a line level or upright. */
+  end(p, e) {
+    const { draft } = this.drawings;
+    const at = this.anchor(p, e);
+    return at && e.shiftKey && draft.kind === 'trend' ? this.straighten(draft.a, at, p) : at;
+  }
+
+  /** `to` on the horizontal or the vertical through `from`, whichever the pointer is nearer to. */
+  straighten(from, to, p) {
+    const at = this.card.anchorToPixel(from);
+    const level = !at || Math.abs(p.x - at.x) >= Math.abs(p.y - at.y);
+    return level ? { time: to.time, price: from.price } : { time: from.time, price: to.price };
+  }
+
+  /** Ctrl and Shift work at once, without waiting for the mouse to move. */
+  onKey(e) {
+    if ((e.key === 'Shift' || e.key === 'Control') && this.last) this.follow({ ...this.last, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey });
+  }
+
+  clearMeasure() {
+    this.card.measureLayer.set(null);
+  }
+
   onUp(e) {
     const { drawings, press } = this;
     if (!press) return;
     this.press = null;
+    // The reading stays until the next press.
+    if (press.measure) return;
     if (press.hit) {
       if (press.going && drawings.draft) drawings.put(drawings.draft);
       return;

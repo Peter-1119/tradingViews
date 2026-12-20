@@ -35,7 +35,9 @@ Levels, trend lines and boxes are to the left of the charts; with two charts, bo
 | --- | --- |
 | `H` / `T` / `R` | Level / trend line / box; again, or `Esc`, puts it down |
 | Drag, or click both ends | Draw a trend line or a box; a level takes one click |
-| Hold `Ctrl` | Snap to the nearest open, high, low or close |
+| Hold `Ctrl` | Snap to the nearest open, high, low or close; the stop and target lines too |
+| Hold `Shift` | Keep a trend line level or upright; move in one direction only |
+| `Shift` + drag (without the trend tool) | Measure price, percent and time |
 | Drag a line, an end, a border or a corner | Move or reshape |
 | Right-click | Change colour, delete |
 | Double-click | Delete |

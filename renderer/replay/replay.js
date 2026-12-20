@@ -481,6 +481,7 @@ class Replay {
       if (!e.repeat) this.drawings.setTool(tool);
     } else if (e.code === 'Escape') {
       if (this.drawings.tool !== 'cursor') this.drawings.setTool('cursor');
+      for (const p of this.panels) p.drawing.clearMeasure();
     } else if (!e.altKey && e.code === 'KeyN' && !e.repeat) this.start('');
     else if (!e.altKey && digit && ids[digit[1] - 1]) this.panels[this.active].setInterval(ids[digit[1] - 1]);
     else return;

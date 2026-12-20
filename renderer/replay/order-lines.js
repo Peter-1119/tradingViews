@@ -9,6 +9,7 @@ import { createSeriesMarkers } from '../vendor/lightweight-charts.mjs';
 import { TradePrimitive } from '../trade/trade-primitive.js';
 
 const GRAB_PX = 6;
+const SNAP_PX = 14;
 
 export class OrderLines {
   /**
@@ -35,12 +36,14 @@ export class OrderLines {
       return close.sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y))[0] || null;
     };
     const report = (e, done) => {
-      const price = card.priceSeries.coordinateToPrice(yOf(e));
+      // Ctrl snaps to the candle under the pointer, for a stop at a low.
+      const x = e.clientX - box.getBoundingClientRect().left;
+      const price = card.priceAt(x, yOf(e), { magnet: e.ctrlKey, maxSnapPx: SNAP_PX });
       if (price > 0) onDrag(this.drag, price, done);
     };
     this.onDown = (e) => {
-      // A drawing tool in hand comes first.
-      const hit = e.button === 0 && !box.classList.contains('is-drawing') && near(e);
+      // A drawing tool in hand comes first, and so does measuring.
+      const hit = e.button === 0 && !e.shiftKey && !box.classList.contains('is-drawing') && near(e);
       if (!hit) return;
       this.drag = hit.id;
       // Before the chart sees it, or it pans along.

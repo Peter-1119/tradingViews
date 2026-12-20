@@ -10,7 +10,7 @@ import { Tape, disguise, FIELDS, STEP } from '../renderer/replay/tape.js';
 import { pick, encode, decode, isOpenDay, MIN_LOOKBACK, AHEAD } from '../renderer/replay/question.js';
 import { Desk, sizeOf, MAX_LEVERAGE } from '../renderer/replay/desk.js';
 import { Record, summarize } from '../renderer/replay/record.js';
-import { Drawings, moved } from '../renderer/replay/drawings.js';
+import { Drawings, moved, reference } from '../renderer/replay/drawings.js';
 import { hiddenDates, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
 
 const require = createRequire(import.meta.url);
@@ -531,6 +531,9 @@ await t('drawings: a corner keeps the one opposite, a border moves the box, an e
   assert.deepEqual(span(moved(rect, { part: 'edge' }, { time: 10, price: 5 }, { time: 13, price: 6 })), [13, 23, 6, 10]);
   const line = { kind: 'trend', a: { time: 1, price: 1 }, b: { time: 2, price: 2 } };
   assert.deepEqual(moved(line, { part: 'b' }, null, to), { ...line, b: to });
+  assert.deepEqual(reference(line, { part: 'b' }), line.a);
+  assert.deepEqual([0, 1, 2, 3].map((corner) => Object.values(reference(rect, { part: 'corner', corner }))), [[10, 9], [20, 9], [20, 5], [10, 5]]);
+  assert.equal(reference(rect, { part: 'edge' }), null);
 });
 
 fs.rmSync(DIR, { recursive: true, force: true });

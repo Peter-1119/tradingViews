@@ -85,6 +85,24 @@ export class Drawings {
   }
 }
 
+/** A corner of a box: 0 top left, clockwise. */
+function corner({ a, b }, n) {
+  return {
+    time: n === 1 || n === 2 ? Math.max(a.time, b.time) : Math.min(a.time, b.time),
+    price: n >= 2 ? Math.min(a.price, b.price) : Math.max(a.price, b.price),
+  };
+}
+
+/**
+ * The point Shift lines a grabbed part up with: the other end of a line, the
+ * corner of a box as it was. Null when the whole shape is being moved.
+ */
+export function reference(drawing, hit) {
+  if (hit.part === 'a') return drawing.b;
+  if (hit.part === 'b') return drawing.a;
+  return hit.part === 'corner' ? corner(drawing, hit.corner) : null;
+}
+
 /**
  * A drawing with the part that was grabbed moved from one anchor to another.
  * `hit` is the primitives' own: an end of a line, a corner of a box (0 top
@@ -94,15 +112,7 @@ export function moved(drawing, hit, from, to) {
   if (drawing.kind === 'level') return { ...drawing, a: to };
   if (hit.part === 'a' || hit.part === 'b') return { ...drawing, [hit.part]: to };
   const { a, b } = drawing;
-  if (hit.part === 'corner') {
-    const right = hit.corner === 1 || hit.corner === 2;
-    const bottom = hit.corner >= 2;
-    const fixed = {
-      time: right ? Math.min(a.time, b.time) : Math.max(a.time, b.time),
-      price: bottom ? Math.max(a.price, b.price) : Math.min(a.price, b.price),
-    };
-    return { ...drawing, a: fixed, b: to };
-  }
-  const shift = (p) => ({ time: p.time + to.time - from.time, price: p.price + to.price - from.price });
+  if (hit.part === 'corner') return { ...drawing, a: corner(drawing, (hit.corner + 2) % 4), b: to };
+  const shift = (p) => ({ time: p.time + to.time - from.time, price: p.price + (to.price - from.price) });
   return { ...drawing, a: shift(a), b: shift(b) };
 }

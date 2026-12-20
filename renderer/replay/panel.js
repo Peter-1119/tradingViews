@@ -89,6 +89,8 @@ export class Panel {
 
   redraw() {
     if (!this.chart) return;
+    // Measured in bars, which are about to be others.
+    this.drawing.clearMeasure();
     this.chart.setData(this.tape.bars(this.seconds, SHOWN));
     this.drawn = this.tape.cursor;
   }

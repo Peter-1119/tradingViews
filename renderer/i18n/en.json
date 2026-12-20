@@ -1251,5 +1251,5 @@
   "復原 (Ctrl+Z)": "Undo (Ctrl+Z)",
   "刪除全部繪圖（可以復原）": "Delete all drawings (can be undone)",
   "復盤時畫水平線／趨勢線／矩形": "Replay: draw a level / trend line / box",
-  "復盤視窗；按住 Ctrl 吸附 K 棒": "Replay window; hold Ctrl to snap to candles"
+  "復盤視窗；Ctrl 吸附、Shift 鎖水平或垂直，都和卡片一樣": "Replay window; Ctrl snaps, Shift keeps it level or upright, as on the cards"
 }
