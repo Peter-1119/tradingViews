@@ -18,6 +18,7 @@ import {
   LineStyle,
 } from './vendor/lightweight-charts.mjs';
 import { HtfPrimitive } from './htf-primitive.js';
+import { NestedOpensPrimitive } from './nested-opens-primitive.js';
 import { VolumeProfilePrimitive } from './vp-primitive.js';
 import { FootprintPrimitive } from './footprint-primitive.js';
 import { VRangePrimitive } from './vrange-primitive.js';
@@ -426,6 +427,7 @@ export class CardChart {
 
     this.htf = new HtfPrimitive(this);
     this.htf.setColors(this.colors);
+    this.nestedOpens = new NestedOpensPrimitive(this);
     this.squeezeBands = new SqueezeBandsPrimitive(this);
     this.vp = new VolumeProfilePrimitive(this);
     /** Per-price taker sells and buys inside each candle; off until given a book. */
@@ -557,6 +559,7 @@ export class CardChart {
     // has to re-attach -- this is the one place every new series comes from.
     this.priceSeries.attachPrimitive(this.squeezeBands);
     this.priceSeries.attachPrimitive(this.htf);
+    this.priceSeries.attachPrimitive(this.nestedOpens);
     this.priceSeries.attachPrimitive(this.vp);
     this.priceSeries.attachPrimitive(this.footprint);
     this.priceSeries.attachPrimitive(this.vranges);
@@ -1899,6 +1902,11 @@ export class CardChart {
     this.htf.setPeriod(seconds);
     this.htf.setBars(bars);
     this.htf.setEnabled(enabled);
+  }
+
+  /** Each 1h open to its 4h close, each 4h open to its day's, each day's to its week's. */
+  setNestedOpens(enabled) {
+    this.nestedOpens.setEnabled(enabled);
   }
 
   /* ----------------------------------------------------------- lifecycle */

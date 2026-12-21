@@ -764,6 +764,10 @@ export class CardView {
       else this.onPatch({ showRsi: value === 'on' });
       return;
     }
+    if (id === 'nested') {
+      this.onPatch({ showNested: !this.card.showNested });
+      return;
+    }
     if (id === 'macd') {
       this.onPatch({ showMacd: !this.card.showMacd });
       return;
@@ -1579,6 +1583,7 @@ export class CardView {
       macd: this.card.showMacd === true,
       cvd: this.card.showCvd ? this.card.cvdAnchor || 'none' : null,
     });
+    this.chart.setNestedOpens(this.card.showNested === true);
     this.chart.setBollinger(
       this.card.showBoll ? { period: Number(this.card.bollPeriod) || 20, mult: Number(this.card.bollMult) || 2 } : null
     );
@@ -2286,6 +2291,7 @@ export class CardView {
     this.toolbar.setMenuValue('rsi', this.card.showRsi ? 'on' : 'off');
     this.toolbar.setMenuValue('rsi', `len:${this.card.rsiPeriod || '14'}`, 'len');
     this.toolbar.setToggled('macd', this.card.showMacd);
+    this.toolbar.setToggled('nested', this.card.showNested === true);
     this.toolbar.setMenuValue('boll', this.card.showBoll ? 'on' : 'off');
     this.toolbar.setMenuValue('boll', `len:${this.card.bollPeriod || '20'}`, 'len');
     this.toolbar.setMenuValue('boll', `mult:${this.card.bollMult || '2'}`, 'mult');
@@ -4584,6 +4590,7 @@ export class CardView {
         next.showRsi !== prev.showRsi ||
         next.rsiPeriod !== prev.rsiPeriod ||
         next.showMacd !== prev.showMacd ||
+        next.showNested !== prev.showNested ||
         next.showBoll !== prev.showBoll ||
         next.bollPeriod !== prev.bollPeriod ||
         next.bollMult !== prev.bollMult ||

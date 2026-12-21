@@ -26,6 +26,16 @@ Daily (teal), weekly (purple) and monthly (pink) opens are drawn as solid lines 
 - The UK and US change clocks on different dates (in 2026: UK 10/25, US 11/1), so for a week the two opens are only 5.5 hours apart. All of this is computed from the time zones by `Intl`, with no hard-coded offsets (`renderer/sessions.js`, covered by tests).
 - **Weekends count as days**, since crypto trades on them, so Saturday also rolls over at 09:30. Weeks start on Monday and months on the 1st at the same time. Public holidays are not treated specially.
 
+## Nested opens
+
+**Nested opens** in the levels panel draws each level's open until the level above it closes:
+
+- each **1H open** (grey) to the close of its **4H** candle
+- each **4H open** (orange) to the close of its **day**
+- each **daily open** (blue) to the close of its **week**
+
+While the candle above has not closed the line goes on; once it has, the line ends. What is on screen is the opens still in play inside the larger candle, where moves within the day often turn. Periods are the exchange's: UTC, weeks from Monday, unlike the opens above, whose boundary can be moved. Only levels longer than the chart's interval are drawn: a 1H chart shows 4H and daily lines, not 1H. They are worked out from the candles loaded, leaving out the partial period at the far left.
+
 ## Highs and lows
 
 The toolbar icon with **two dashed lines, one above the other**: **Previous** (the previous day's, week's and month's high and low, dashed), **Current to date** (dotted, following live prices), or both. Lines start at the bar that set the high or low and use the same day boundary as the opens. The settings panel picks the boundary and which of daily, weekly and monthly highs and lows to draw (the opens are picked on their own, above).

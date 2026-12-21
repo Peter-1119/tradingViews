@@ -47,7 +47,7 @@ const DEFAULTS = {
   /** Parts to leave in, the share of each but the last in %, and the stop to break-even after TP1. */
   takes: { count: 1, shares: { 2: [50], 3: [40, 30] }, even: false },
   ticket: true,
-  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true, levels: true, openAnchor: 'utc', openSet: [...OPEN_DEFAULT], htf: false, htfInterval: '4h' },
+  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true, levels: true, openAnchor: 'utc', openSet: [...OPEN_DEFAULT], htf: false, htfInterval: '4h', nested: false },
 };
 const LAYERS = [
   ['volume', t('成交量')],
@@ -56,6 +56,7 @@ const LAYERS = [
   ['boll', t('布林')],
   ['opens', t('開盤線'), t('亞洲、倫敦、美股的開盤時間')],
   ['levels', t('開盤價'), t('日開、週開、月開的價位；按右鍵或 ▾ 選要畫哪幾條')],
+  ['nested', t('逐級開盤線'), t('每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤')],
   ['htf', t('大週期疊圖'), t('把大週期 K 棒疊在小週期圖上，還沒收的那根會跟著長；按右鍵或 ▾ 選 1H、4H、1D')],
 ];
 /** Tool, its key, its name. */

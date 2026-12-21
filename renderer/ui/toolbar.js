@@ -58,6 +58,9 @@ const ICONS = {
   // month, week, day.
   opens: '<path d="M1.5 3.5h11"/><path d="M1.5 2v3"/><path d="M5 7h7.5"/><path d="M5 5.5v3"/>'
     + '<path d="M8.5 10.5h4"/><path d="M8.5 9v3"/>',
+  // Steps of lines, each ending where the longer one above it goes on.
+  nested: '<path d="M1.5 3h4"/><path d="M5.5 6.5h4" stroke-width="1.6"/><path d="M9.5 10.5h3" stroke-width="2"/>'
+    + '<path d="M1.5 6.5h2M1.5 10.5h6" stroke-dasharray="1 1.4"/>',
   // A high and a low, dashed, with the range between them.
   hilo: '<path d="M1.5 2.5h11" stroke-dasharray="2 1.6"/><path d="M1.5 11.5h11" stroke-dasharray="2 1.6"/>'
     + '<path d="M7 4.5v5"/><path d="M5.5 6l1.5-1.5L8.5 6"/>',
@@ -131,8 +134,8 @@ export const CATEGORIES = [
   {
     id: 'levels',
     label: t('價位與結構'),
-    hint: t('價位與結構：成交量分布、大週期疊圖、開盤價、高低點'),
-    tools: ['vp', 'htf', 'opens', 'hilo'],
+    hint: t('價位與結構：成交量分布、大週期疊圖、逐級開盤線、開盤價、高低點'),
+    tools: ['vp', 'htf', 'nested', 'opens', 'hilo'],
   },
   { id: 'indicators', label: t('技術指標'), hint: t('技術指標：布林通道、RSI、MACD'), tools: ['boll', 'rsi', 'macd'] },
   {
@@ -239,6 +242,13 @@ export const TOOLS = [
       { value: '1d', label: '1D' },
       { value: '1w', label: t('1W（7 天）') },
     ],
+  },
+  {
+    id: 'nested',
+    cat: 'levels',
+    label: t('逐級開盤線'),
+    hint: t('逐級開盤線：每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤，顏色分級；只畫比圖表週期大的'),
+    toggle: true,
   },
   {
     id: 'opens',

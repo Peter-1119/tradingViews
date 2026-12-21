@@ -12,6 +12,7 @@ import { Desk, breakEven, FEES, sizeOf } from '../renderer/replay/desk.js';
 import { Record, summarize } from '../renderer/replay/record.js';
 import { Drawings, moved, reference } from '../renderer/replay/drawings.js';
 import { History } from '../renderer/replay/history.js';
+import { nestedOpens } from '../renderer/nested-opens-primitive.js';
 import { Journal, episodes, partsOf, snapsOf, nearby, tagsOf } from '../renderer/replay/journal.js';
 import { hiddenDates, openPrices, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
 
@@ -695,6 +696,25 @@ await t('desk: placing, moving the stop and closing half go back without a trace
   desk.cancel();
   working();
   assert.equal(desk.order.limit, 99.8);
+});
+
+/* --------------------------------------------------------- nested opens */
+
+await t('nested opens: each to the close above it, only longer than the candles, none from a partial start', () => {
+  const H = 3600;
+  // 1h candles from Sunday 2024-03-17 22:00 UTC to Monday 06:00: the first day starts partway, the second whole.
+  const t0 = Date.UTC(2024, 2, 17, 22) / 1000;
+  const bars = Array.from({ length: 9 }, (_, i) => ({ time: t0 + i * H, open: 100 + i }));
+  const got = nestedOpens(bars, H * 1.5);
+  const at = (s) => new Date(s * 1000).toISOString().slice(5, 16);
+  assert.deepEqual(got.map((x) => [x.level, x.price, at(x.from), at(x.to)]), [
+    ['4H', 102, '03-18T00:00', '03-19T00:00'],
+    ['4H', 106, '03-18T04:00', '03-19T00:00'],
+    ['1D', 102, '03-18T00:00', '03-25T00:00'],
+  ]);
+  const fives = Array.from({ length: 24 }, (_, i) => ({ time: t0 + 2 * H + i * 300, open: i }));
+  const hours = nestedOpens(fives, 450).filter((x) => x.level === '1H');
+  assert.deepEqual(hours.map((x) => [x.price, at(x.to)]), [[0, '03-18T04:00'], [12, '03-18T04:00']]);
 });
 
 /* -------------------------------------------------------------- journal */

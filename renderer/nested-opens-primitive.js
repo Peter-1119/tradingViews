@@ -1,0 +1,173 @@
+/**
+ * Nested opens: each hour's open drawn from the hour to the close of its 4h
+ * candle, each 4h open to the close of its day, each day's open to the close
+ * of its week -- the opens a move turns at, kept only as long as the candle
+ * above them is still forming. A series primitive, as htf-primitive.js is.
+ *
+ * Worked out from the chart's own candles, so it needs no data of its own and
+ * is right on the cards and in the replay alike: an open is the open of the
+ * first candle in its period. Only periods longer than the chart's candles are
+ * drawn; on a 1h chart every candle's open would be one.
+ *
+ * Periods are the exchange's: UTC, the week from Monday.
+ */
+
+const HOUR = 3600;
+const DAY = 86400;
+const WEEK = 7 * DAY;
+/** 1970-01-05, the first Monday: weeks are counted from it. */
+const MONDAY = 4 * DAY;
+
+/** Shortest first; `until` is when the period above it ends. */
+export const NESTED = Object.freeze([
+  { id: '1H', sec: HOUR, until: (t) => (Math.floor(t / (4 * HOUR)) + 1) * 4 * HOUR, color: '#94a3b8', width: 1 },
+  { id: '4H', sec: 4 * HOUR, until: (t) => (Math.floor(t / DAY) + 1) * DAY, color: '#f59e0b', width: 1.25 },
+  { id: '1D', sec: DAY, until: (t) => Math.floor((t - MONDAY) / WEEK + 1) * WEEK + MONDAY, color: '#60a5fa', width: 1.5 },
+]);
+
+const FONT = "10px 'Segoe UI', -apple-system, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif";
+/** A line still in play is named at its start when it is at least this long, in px. */
+const TAG_MIN_PX = 24;
+
+/**
+ * Every nested open in `bars`: {level, price, from, to}, in unix seconds, `to`
+ * maybe still ahead. Periods of `shortest` seconds or less are left out, and so
+ * is the first period of each when the bars begin partway through it: its
+ * open is not among them. Exported for the tests.
+ */
+export function nestedOpens(bars, shortest) {
+  const out = [];
+  for (const level of NESTED) {
+    if (level.sec <= shortest) continue;
+    let period = null;
+    for (const bar of bars) {
+      const start = Math.floor(bar.time / level.sec) * level.sec;
+      if (start === period) continue;
+      const partial = period === null && bar.time !== start;
+      period = start;
+      if (!partial) out.push({ level: level.id, price: bar.open, from: start, to: level.until(start) });
+    }
+  }
+  return out;
+}
+
+class NestedRenderer {
+  constructor(source) {
+    this.source = source;
+  }
+
+  draw() {
+    /* beneath the candles, in drawBackground */
+  }
+
+  drawBackground(target) {
+    const { lines } = this.source;
+    if (!lines.length) return;
+    target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
+      ctx.save();
+      ctx.font = FONT.replace('10px', `${Math.round(10 * vr)}px`);
+      ctx.textBaseline = 'bottom';
+      for (const l of lines) {
+        const width = Math.max(1, Math.round(l.width * hr));
+        const y = Math.round(l.y * vr) + (width % 2 ? 0.5 : 0);
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = l.color;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(Math.round(l.x0 * hr), y);
+        ctx.lineTo(Math.round(l.x1 * hr), y);
+        ctx.stroke();
+        if (l.tag) {
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = l.color;
+          ctx.fillText(l.tag, Math.round(l.x0 * hr) + 2 * hr, y - 1.5 * vr);
+        }
+      }
+      ctx.restore();
+    });
+  }
+}
+
+class NestedPaneView {
+  constructor(source) {
+    this.rendererInstance = new NestedRenderer(source);
+  }
+
+  zOrder() {
+    return 'bottom';
+  }
+
+  renderer() {
+    return this.rendererInstance;
+  }
+}
+
+export class NestedOpensPrimitive {
+  /** @param {import('./chart.js').CardChart} card  for its bars and conversions */
+  constructor(card) {
+    this.card = card;
+    this.enabled = false;
+    this.lines = [];
+    this.requestUpdate = null;
+    /** The opens worked out, and from which candles. */
+    this.cache = { key: '', opens: [] };
+    this.views = [new NestedPaneView(this)];
+  }
+
+  attached({ requestUpdate }) {
+    this.requestUpdate = requestUpdate;
+  }
+
+  detached() {
+    this.requestUpdate = null;
+  }
+
+  paneViews() {
+    return this.views;
+  }
+
+  updateAllViews() {
+    this.lines = this.enabled ? this.layout() : [];
+  }
+
+  setEnabled(enabled) {
+    if (this.enabled === !!enabled) return;
+    this.enabled = !!enabled;
+    if (this.requestUpdate) this.requestUpdate();
+  }
+
+  /** The opens, again only when a candle has been added or the history has changed. */
+  opens() {
+    const { bars } = this.card;
+    if (bars.length < 2) return [];
+    const barSec = Math.round(this.card.secondsPerBar());
+    const key = `${bars.length}:${bars[0].time}:${bars[bars.length - 1].time}:${barSec}`;
+    // Half again the candle, against a gap in the history pulling the average up.
+    if (this.cache.key !== key) this.cache = { key, opens: nestedOpens(bars, barSec * 1.5) };
+    return this.cache.opens;
+  }
+
+  layout() {
+    const card = this.card;
+    const range = card.chart.timeScale().getVisibleLogicalRange();
+    if (!range) return [];
+    const colors = Object.fromEntries(NESTED.map((l) => [l.id, l]));
+    // Only those whose longer candle has not closed are named: the rest are history.
+    const now = card.bars[card.bars.length - 1].time;
+    const out = [];
+    for (const o of this.opens()) {
+      // On bar boundaries, as the higher-timeframe boxes are.
+      const from = card.logicalFromTime(o.from) - 0.5;
+      const to = card.logicalFromTime(o.to) - 0.5;
+      if (!(to > range.from - 1 && from < range.to + 1)) continue;
+      const x0 = card.logicalToX(from);
+      const x1 = card.logicalToX(to);
+      const y = card.priceToY(o.price);
+      if (x0 === null || x1 === null || y === null || x1 <= x0) continue;
+      const { color, width } = colors[o.level];
+      out.push({ x0, x1, y, color, width, tag: o.to > now && x1 - x0 >= TAG_MIN_PX ? o.level : '' });
+    }
+    // The longer periods on top.
+    return out.reverse();
+  }
+}

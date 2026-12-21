@@ -970,7 +970,6 @@
   "長度": "Length",
   "標準差倍數": "Standard deviations",
   "價位與結構": "Levels and structure",
-  "價位與結構：成交量分布、大週期疊圖、開盤價、高低點": "Levels and structure: volume profile, higher-timeframe overlay, opens, highs / lows",
   "技術指標": "Indicators",
   "技術指標：布林通道、RSI、MACD": "Indicators: Bollinger Bands, RSI, MACD",
   "量能與買賣力道": "Volume and order flow",
@@ -1280,5 +1279,9 @@
   "已經記了 {n} 題。": "{n} questions kept. ",
   "把大週期 K 棒疊在小週期圖上，還沒收的那根會跟著長；按右鍵或 ▾ 選 1H、4H、1D": "Higher-interval candles over the chart, the one still forming growing as it plays; right-click or ▾ for 1H, 4H or 1D",
   "選要疊哪個大週期": "Choose the higher interval to lay over",
-  "只疊在比它小的週期上": "Shown only on shorter intervals"
+  "只疊在比它小的週期上": "Shown only on shorter intervals",
+  "逐級開盤線": "Nested opens",
+  "逐級開盤線：每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤，顏色分級；只畫比圖表週期大的": "Nested opens: each 1H open drawn to the close of its 4H candle, each 4H open to the day's close, each daily open to the week's, a colour per level; only levels longer than the chart's interval",
+  "每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤": "Each 1H open drawn to the close of its 4H candle, each 4H open to the day's close, each daily open to the week's",
+  "價位與結構：成交量分布、大週期疊圖、逐級開盤線、開盤價、高低點": "Levels and structure: volume profile, higher-timeframe overlay, nested opens, opens, highs / lows"
 }
