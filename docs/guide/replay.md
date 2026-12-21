@@ -78,6 +78,39 @@ The rules:
 
 Fills are judged strictly: a 5m bar that holds both the stop and the target counts as the stop; a limit order needs the price to trade through it; the bar that fills it cannot reach the target; a gap past the stop fills at the open; a stop just moved to break-even is judged on that candle by its close alone. Fees are 0.02% maker and 0.05% taker. Funding and slippage are not modelled. Neither are margin and liquidation.
 
+## Journal
+
+Each question with a drawing or a trade is kept as you leave it (next question, back to setup, closing the window), for working out a strategy from later. **Open folder** under **Results** shows it: `replay-journal/journal-YYYY-MM.jsonl` in the app's folder, a file a month and a line of JSON a question, which Python reads with `pandas.read_json(path, lines=True)`.
+
+The order column has a **Why** box, for before placing or while in the trade. Words starting with `#` become tags, such as `#retest #dailyopen held the open`, to count results by later.
+
+Prices are always the real ones and times the bars' own unix seconds, so it lines up with the market whether revealed or not.
+
+| Field | What |
+| --- | --- |
+| `code`, `symbol`, `start`, `end` | Question, symbol, start, the furthest time reached |
+| `bars`, `wallSec` | 5m bars played and seconds it took: how fast you went |
+| `seen`, `peeked`, `revealed`, `disguised`, `dated` | Played before, stepped back, revealed, prices disguised, dates shown |
+| `intervals`, `layers` | The intervals and layers on |
+| `drawings` | Each drawing: `kind` (level, trend, rect, fib), `iv` the interval it was drawn on, `versions` one per change |
+| `drawings[].versions[]` | `from`/`to` when it stood so (`to` null: to the end), ends `a`/`b`, `snap` which of high, low, open or close of its candle each end is on |
+| `touches` | Each time price came to a drawing, below |
+| `trades` | The trades, with `note`, `tags`, `thinkSec` (choosing a side to placing), `near` (the three nearest lines at entry), `stopNear` (the nearest to the stop) |
+
+`touches` count only after a drawing was made: the bars before are what it was drawn from. One is a run of 5m bars on the same line or box:
+
+| Field | What |
+| --- | --- |
+| `id`, `v`, `part` | Which drawing, version and part (`level`, `line`, `zone`, or a Fibonacci ratio such as `0.618`) |
+| `from`, `to`, `bars` | From when to when, in how many 5m bars |
+| `approach` | Where the close before was: `above`, `below`, or `inside` when drawn across price |
+| `exit` | Which way price left; null if still on it at the end |
+| `result` | `held` (left the way it came) or `broke`; null when there is no telling |
+| `depth` | How far past the line it went, as a share of price |
+| `closedThrough` | Closes on the far side: held with some is a false break |
+
+A trend line is carried on to the right; a box is its price range, wherever its right edge is.
+
 ## Limits
 
 - A question can be played 30 days forward; it has at least 60 days of history before it.

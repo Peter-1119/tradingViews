@@ -5,7 +5,7 @@
  * clock.js words the time and panel.js draws; desk.js has the trading rules and
  * the open trade, record.js the results, ticket.js and report.js show them;
  * drawings.js has the lines and boxes, drawing-layer.js the mouse on them;
- * history.js has what Ctrl+Z takes back.
+ * history.js has what Ctrl+Z takes back; journal.js what is kept of each question.
  */
 
 import { el } from '../util.js';
@@ -23,6 +23,7 @@ import { OpensMenu } from './opens-menu.js';
 import { OPEN_DEFAULT } from '../sessions.js';
 import { Drawings } from './drawings.js';
 import { History } from './history.js';
+import { Journal } from './journal.js';
 import { icon } from '../ui/toolbar.js';
 
 const DAY = 86400;
@@ -88,6 +89,8 @@ class Replay {
     this.record = new Record(localStorage);
     this.desk = null;
     this.history = new History();
+    /** What is kept of the question being played (journal.js). */
+    this.journal = null;
     /** An order line is being dragged: a step to undo is kept for it already. */
     this.dragging = false;
     /** The field with something typed in it and not yet entered. */
@@ -116,6 +119,10 @@ class Replay {
         this.start(code);
       },
       onReset: (capital) => this.resetRecord(capital),
+      journal: {
+        count: () => window.stockcard.replay.journalCount(),
+        open: () => window.stockcard.replay.openJournalFolder(),
+      },
     });
 
     this.setup = new Setup({
@@ -220,6 +227,7 @@ class Replay {
     // Closing the window is no way out of a losing trade: it is settled where it stands.
     window.addEventListener('pagehide', () => {
       if (this.desk) this.settle(this.desk.close(this.tape.price, this.tape.now));
+      this.saveJournal();
     });
     this.showSetup();
   }
@@ -231,6 +239,7 @@ class Replay {
   async showSetup() {
     if (this.busy()) return;
     this.pause();
+    this.saveJournal();
     this.player.hidden = true;
     this.setup.root.hidden = false;
     this.setup.say('');
@@ -243,6 +252,7 @@ class Replay {
   async start(code) {
     if (this.busy()) return false;
     this.pause();
+    this.saveJournal();
     const symbols = this.setup.sources.map((s) => s.symbol);
     const { start, from: first, to: last } = this.settings;
     const sources = this.setup.chosen();
@@ -267,6 +277,7 @@ class Replay {
     this.desk = new Desk(this.record.equity);
     this.ticket.load(this.desk);
     this.tape = new Tape(scale ? scaled(raw, scale) : raw, question.start);
+    this.journal = new Journal({ code: name, symbol: question.symbol, start: question.start });
     this.history.clear();
     this.drawings = new Drawings(() => this.drawDrawings(), this.history);
     this.setup.root.hidden = true;
@@ -307,8 +318,44 @@ class Replay {
     const shown = this.tape.price;
     this.tape = new Tape(q.raw, q.start, this.tape.cursor);
     this.drawings.scale(this.tape.price / shown);
+    this.observe();
     this.buildPanels();
     this.refresh();
+  }
+
+  /* ------------------------------------------------------------ journal */
+
+  /** What takes a price as shown to the real one. */
+  get realFactor() {
+    const q = this.question;
+    return q.revealed || !q.scale ? 1 : 1 / q.scale.price;
+  }
+
+  observe() {
+    if (this.journal) this.journal.observe(this.drawings.list, this.tape.now, this.realFactor);
+  }
+
+  /** Keep what was done on the question, once, as it is left. */
+  saveJournal() {
+    const { journal, question: q, tape } = this;
+    if (!journal) return;
+    this.observe();
+    this.journal = null;
+    const entry = journal.entry({
+      raw: q.raw,
+      end: tape.reached,
+      seconds: INTERVALS,
+      extra: {
+        revealed: q.revealed,
+        seen: q.seen,
+        peeked: tape.peeked,
+        disguised: !!q.scale,
+        dated: this.settings.showDate,
+        intervals: this.settings.intervals.slice(0, this.settings.two ? 2 : 1),
+        layers: this.settings.layers,
+      },
+    });
+    if (entry) window.stockcard.replay.saveJournal(entry).catch(() => {});
   }
 
   /* ------------------------------------------------------------ trading */
@@ -389,6 +436,7 @@ class Replay {
     if (!trade) return;
     this.history.dropOrders();
     trade.code = this.question.code;
+    if (this.journal) this.journal.trade(trade, this.realFactor);
     this.question.trades.push(trade);
     if (!trade.practice) this.record.add(trade);
     this.ticket.say(t('出場：{r}（{u} U）', { r: inR(trade.r), u: money(trade.net) }));
@@ -428,6 +476,7 @@ class Replay {
   }
 
   drawDrawings() {
+    this.observe();
     for (const p of this.panels) if (p.chart) p.drawing.render();
     this.markTools();
   }

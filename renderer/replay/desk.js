@@ -230,6 +230,8 @@ export class Desk {
       plan: { stop: order.stop, takes: order.takes },
       practice: !!order.practice,
       session: order.session || '',
+      note: order.note || '',
+      thinkSec: Number.isFinite(order.thinkSec) ? order.thinkSec : null,
       openedAt: time,
     });
   }
@@ -258,6 +260,9 @@ export class Desk {
       why,
       practice: p.practice,
       session: p.session,
+      /** Why it was taken, as typed; and seconds from choosing a side to placing. */
+      note: p.note,
+      thinkSec: p.thinkSec,
       /** In R: the plan as first placed and left alone; and leaving whole at each target. Null until known. */
       planR: null,
       alt: [],

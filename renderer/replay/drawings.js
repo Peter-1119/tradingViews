@@ -3,8 +3,8 @@
  * Fibonacci retracements, one list shown on every chart. They belong to the question and go with it; the
  * cards' own drawings are another store and are not touched.
  *
- * A drawing is {id, kind, color, a, b}, its anchors {time, price} as the cards
- * have them, so it holds across intervals. A level has only `a`, and only the
+ * A drawing is {id, kind, color, a, b, iv}, its anchors {time, price} as the cards
+ * have them, so it holds across intervals; `iv` is the interval it was drawn on. A level has only `a`, and only the
  * price of it counts.
  */
 

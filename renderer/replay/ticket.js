@@ -92,6 +92,12 @@ export class Ticket {
       this.evenRow
     );
 
+    /** Why: kept with the trade, its #words as tags (journal.js). */
+    this.why = el('textarea.rp-input.rp-why', { rows: 2, spellcheck: 'false', placeholder: t('理由，可以加 #標籤，例如：#回踩 日開有守') });
+    this.why.addEventListener('change', () => {
+      const p = this.desk.position || this.desk.order;
+      if (p) p.note = this.why.value.trim();
+    });
     this.info = el('div.rp-ticket__rows');
     this.placeBtn = btn(t('下單'), () => on.onPlace(), '.rp-btn--primary');
     this.dropBtn = btn(t('取消'), () => (this.desk.order ? on.onCancel() : this.clear()));
@@ -105,7 +111,7 @@ export class Ticket {
       el('div.rp-pair', {}, this.evenBtn)
     );
     this.error = el('p.rp-note', { role: 'status' });
-    this.root = el('aside.rp-ticket', {}, this.head, this.note, this.sides, this.types, this.prices, this.plan, this.info, this.error, this.draftBtns, this.heldBtns);
+    this.root = el('aside.rp-ticket', {}, this.head, this.note, this.sides, this.types, this.prices, this.plan, this.why, this.info, this.error, this.draftBtns, this.heldBtns);
   }
 
   /** A new question's desk. */
@@ -141,7 +147,7 @@ export class Ticket {
 
   choose(side) {
     this.on.onKeep();
-    this.draft = { side, type: this.draft ? this.draft.type : 'market', touched: false };
+    this.draft = { side, type: this.draft ? this.draft.type : 'market', touched: false, since: this.draft ? this.draft.since : Date.now() };
     this.suggest();
     this.say('');
     this.on.onChange();
@@ -196,7 +202,8 @@ export class Ticket {
     // The last is what the others leave, to the whole percent.
     const rest = Math.round((1 - given.reduce((sum, x) => sum + x, 0)) * 100) / 100;
     const takes = this.draft.takes.map((price, i) => ({ price: price || null, share: i < count - 1 ? given[i] : rest }));
-    return { ...this.draft, takes, even: even && count > 1, amount: this.on.settings.amount };
+    const thinkSec = Math.round((Date.now() - this.draft.since) / 1000);
+    return { ...this.draft, takes, even: even && count > 1, amount: this.on.settings.amount, note: this.why.value.trim(), thinkSec };
   }
 
   /** @param {{last: number, note: string, off: boolean}} now  `off`: no trading any more on this question */
@@ -219,6 +226,10 @@ export class Ticket {
     this.heldBtns.hidden = !p;
     if (p) this.evenBtn.disabled = (last - breakEven(p)) * p.side <= 0 || (breakEven(p) - p.stop) * p.side <= 0;
     this.evenRow.hidden = this.on.settings.takes.count < 2;
+    this.why.hidden = !shown;
+    // Empty for each new plan; what a working order or a position has, otherwise.
+    const held = p || o;
+    if (document.activeElement !== this.why && (held || !this.draft)) this.why.value = held ? held.note || '' : '';
     if (document.activeElement !== this.amount) this.amount.value = plain(this.on.settings.amount);
 
     const on = (node, active) => node.classList.toggle('is-active', !!active);

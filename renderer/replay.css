@@ -467,6 +467,14 @@ input {
   margin-top: 4px;
 }
 
+.rp-why {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 6px;
+  resize: vertical;
+  font: inherit;
+}
+
 .rp-ticket .rp-note {
   min-height: 0;
   padding: 0;

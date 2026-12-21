@@ -60,7 +60,7 @@ export class Panel {
     this.chart.priceSeries.attachPrimitive(this.opens);
     this.orders = new OrderLines(this.box, this.chart, this.onDrag);
     // After the order lines, which are asked first.
-    this.drawing = new DrawingLayer(this.box, this.chart, drawings);
+    this.drawing = new DrawingLayer(this.box, this.chart, drawings, () => this.interval);
     this.setLayers(layers);
     this.redraw();
     this.chart.resetView();

@@ -86,6 +86,11 @@ export class Tape {
     return this.#cursor < this.#furthest;
   }
 
+  /** The furthest moment shown so far. */
+  get reached() {
+    return this.#data[this.#furthest * FIELDS] + STEP;
+  }
+
   /** No going back past this moment: something was decided here. */
   hold() {
     this.floor = this.#cursor;

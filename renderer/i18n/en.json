@@ -1272,5 +1272,10 @@
   "顯示真實日期；關掉就只算第幾天": "Show the real date; off, days are only counted",
   "亞洲、倫敦、美股的開盤時間": "When Asia, London and New York open",
   "日開、週開、月開的價位；按右鍵或 ▾ 選要畫哪幾條": "The prices days, weeks and months opened at; right-click or ▾ to choose which",
-  "選要畫哪幾天、哪幾週、哪幾個月的開盤價": "Choose which days, weeks and months to draw the opens of"
+  "選要畫哪幾天、哪幾週、哪幾個月的開盤價": "Choose which days, weeks and months to draw the opens of",
+  "理由，可以加 #標籤，例如：#回踩 日開有守": "Why, with #tags, e.g. #retest daily open held",
+  "復盤紀錄": "Journal",
+  "每一題的畫線、價格碰到線的經過和交易理由，換題時存成檔案，可以拿去寫程式分析。": "Each question's drawings, how price met them and why each trade was taken, saved to a file as you move on, for working through in a program.",
+  "打開資料夾": "Open folder",
+  "已經記了 {n} 題。": "{n} questions kept. "
 }

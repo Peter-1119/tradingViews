@@ -25,9 +25,11 @@ export class DrawingLayer {
    * @param {HTMLElement} box the chart's element
    * @param {import('../chart.js').CardChart} card
    * @param {import('./drawings.js').Drawings} drawings
+   * @param {() => string} interval the chart's, kept with what is drawn on it
    */
-  constructor(box, card, drawings) {
+  constructor(box, card, drawings, interval) {
     this.box = box;
+    this.interval = interval;
     this.card = card;
     this.drawings = drawings;
     /** The press under way: {hit, from, x, y, original} for a grab, {x, y} for a new one, {measure} for a measure. */
@@ -99,11 +101,11 @@ export class DrawingLayer {
     if (drawings.tool !== 'cursor') {
       e.preventDefault();
       e.stopPropagation();
-      if (drawings.tool === 'level') drawings.put({ kind: 'level', color: null, a: at });
+      if (drawings.tool === 'level') drawings.put({ kind: 'level', color: null, a: at, iv: this.interval() });
       else if (drawings.draft) this.finish({ ...drawings.draft, b: this.end(p, e) });
       else {
         this.press = { x: p.x, y: p.y };
-        drawings.setDraft({ id: '__draft__', kind: drawings.tool, color: null, a: at, b: at });
+        drawings.setDraft({ id: '__draft__', kind: drawings.tool, color: null, a: at, b: at, iv: this.interval() });
         return;
       }
       drawings.setTool('cursor');

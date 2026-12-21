@@ -12,6 +12,7 @@ import { Desk, breakEven, FEES, sizeOf } from '../renderer/replay/desk.js';
 import { Record, summarize } from '../renderer/replay/record.js';
 import { Drawings, moved, reference } from '../renderer/replay/drawings.js';
 import { History } from '../renderer/replay/history.js';
+import { Journal, episodes, partsOf, snapsOf, nearby, tagsOf } from '../renderer/replay/journal.js';
 import { hiddenDates, openPrices, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
 
 const require = createRequire(import.meta.url);
@@ -694,6 +695,86 @@ await t('desk: placing, moving the stop and closing half go back without a trace
   desk.cancel();
   working();
   assert.equal(desk.order.limit, 99.8);
+});
+
+/* -------------------------------------------------------------- journal */
+
+/** Packed 5m bars from [open, high, low, close], the first opening at `t0`. */
+const bars5m = (rows, t0 = 0) => {
+  const out = new Float64Array(rows.length * FIELDS);
+  rows.forEach(([o, h, l, c], i) => out.set([t0 + i * STEP, o, h, l, c, 1, 0.5, c], i * FIELDS));
+  return out;
+};
+
+await t('journal: a touch from above that held, one that broke, a false break, and none before the drawing', () => {
+  const raw = bars5m([
+    [105, 106, 99, 104], // before it was drawn: not counted
+    [104, 104, 103, 103.5],
+    [103, 103, 99.5, 101], // to 100 from above, and back
+    [101, 104, 101, 103],
+    [103, 103, 98, 99], // through
+    [99, 99.5, 97, 98],
+    [98, 101, 97, 101.5], // from below, a close above, then back down
+    [101, 101, 96, 97],
+    [97, 98, 96, 97],
+  ]);
+  const level = partsOf('level', { a: { time: 0, price: 100 } })[0];
+  const got = episodes(raw, level.at, STEP, 9 * STEP);
+  assert.deepEqual(got.map((x) => [x.from / STEP, x.bars, x.approach, x.exit, x.result, x.closedThrough]), [
+    [2, 1, 'above', 'above', 'held', 0],
+    [4, 1, 'above', 'below', 'broke', 1],
+    [6, 2, 'below', 'below', 'held', 1],
+  ]);
+  assert.equal(got[1].depth, 0.02);
+  const cut = episodes(raw, level.at, STEP, 7 * STEP);
+  assert.equal(cut.at(-1).exit, null, 'still on it at the end');
+});
+
+await t('journal: parts of each kind, a trend carried on, and snaps to the candle drawn on', () => {
+  const trend = partsOf('trend', { a: { time: 0, price: 100 }, b: { time: 100, price: 110 } })[0];
+  assert.deepEqual(trend.at(200), [120, 120]);
+  assert.equal(trend.at(-1), null);
+  assert.deepEqual(partsOf('rect', { a: { time: 0, price: 9 }, b: { time: 1, price: 5 } })[0].at(), [5, 9]);
+  const fib = partsOf('fib', { a: { time: 0, price: 100 }, b: { time: 1, price: 200 } });
+  assert.deepEqual(fib.find((p) => p.name === '0.5').at(), [150, 150]);
+  assert.deepEqual(fib.find((p) => p.name === '-0.272').at(), [227.2, 227.2]);
+  const raw = bars5m([[10, 12, 9, 11], [11, 15, 10, 14], [14, 14, 8, 9]]);
+  assert.deepEqual(snapsOf(raw, 900, { a: { time: 0, price: 15 }, b: { time: 0, price: 8 } }), { a: 'high', b: 'low' });
+  assert.deepEqual(snapsOf(raw, 300, { a: { time: 300, price: 11 }, b: null }), { a: 'open', b: null });
+  assert.deepEqual(snapsOf(raw, 300, { a: { time: 300, price: 12 }, b: null }), { a: null, b: null });
+  assert.deepEqual(tagsOf('#回踩 日開有守 #回踩,#假突破'), ['回踩', '假突破']);
+});
+
+await t('journal: versions follow changes and undo, prices are real, trades know their nearest lines', () => {
+  const j = new Journal({ code: 'X', symbol: 'ETHUSDT', start: 0 });
+  const shown = { id: 'd1', kind: 'level', color: null, a: { time: 0, price: 2000 }, iv: '1h' };
+  j.observe([shown], 600, 0.5);
+  j.observe([shown], 900, 0.5);
+  const moved = { ...shown, a: { time: 0, price: 2100 } };
+  j.observe([moved], 1200, 0.5);
+  j.observe([{ ...shown }], 1500, 0.5);
+  j.observe([], 1800, 0.5);
+  j.observe([{ ...shown, a: { time: 0, price: 1000 } }], 2100, 1);
+  const { versions } = j.drawings.get('d1');
+  assert.deepEqual(versions.map((v) => [v.from, v.to, v.a.price]), [[600, 1200, 1000], [1200, 1500, 1050], [1500, 1800, 1000], [2100, null, 1000]]);
+  j.trade({ side: 1, entry: 2010, exit: 2040, stop: 1990, takes: [{ price: 2040, share: 1 }], openedAt: 2400, note: '#回踩 守住' }, 0.5);
+  const raw = bars5m(Array.from({ length: 12 }, () => [1006, 1008, 999, 1005]));
+  const entry = j.entry({ raw, end: 3600, seconds: { '1h': 3600 }, extra: { seen: false } });
+  assert.equal(entry.kind, 'replay-journal');
+  assert.equal(entry.seen, false);
+  const [x] = entry.trades;
+  assert.deepEqual([x.entry, x.stop, x.takes[0].price, x.tags], [1005, 995, 1020, ['回踩']]);
+  assert.deepEqual(x.near.map((n) => [n.id, n.v, n.dist]), [['d1', 3, 0.004975]]);
+  assert.equal(x.stopNear.dist, -0.005025);
+  assert.ok(entry.touches.every((tc) => tc.from >= 600), 'nothing before it was drawn');
+  assert.equal(new Journal({ code: 'Y', symbol: 'ETHUSDT', start: 0 }).entry({ raw, end: 3600, seconds: {} }), null, 'an empty question keeps nothing');
+});
+
+await t('desk: why and how long it took go with the trade', () => {
+  const desk = new Desk(1000);
+  desk.place({ side: 1, type: 'market', stop: 99, takes: [{ price: 102, share: 1 }], amount: 1000, note: '#回踩', thinkSec: 12 }, 100, 0);
+  const trade = desk.close(100, 300);
+  assert.deepEqual([trade.note, trade.thinkSec], ['#回踩', 12]);
 });
 
 await t('drawings: a corner keeps the one opposite, a border moves the box, an end moves alone', () => {

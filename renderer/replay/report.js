@@ -62,7 +62,8 @@ export function capitalRow(record, onReset) {
 }
 
 export class Report {
-  /** @param {{record: import('./record.js').Record, onReplay: (code: string) => void, onReset: (capital: number) => void}} on */
+  /** @param {{record: import('./record.js').Record, onReplay: (code: string) => void, onReset: (capital: number) => void,
+   *          journal: {count: () => Promise<number>, open: () => void}}} on */
   constructor(on) {
     this.on = on;
     this.body = el('div.rp-report__card');
@@ -104,6 +105,8 @@ export class Report {
       s.count ? this.sessions(s) : el('p.rp-dim', { text: t('還沒有交易') }),
       el('h2', { text: t('交易紀錄') }),
       this.trades(trades),
+      el('h2', { text: t('復盤紀錄') }),
+      this.journal(),
       el('h2', { text: t('練習資金') }),
       capitalRow(this.on.record, (amount) => {
         this.on.onReset(amount);
@@ -111,6 +114,15 @@ export class Report {
       })
     );
     this.root.hidden = false;
+  }
+
+  /** Where the journal is, and how much is in it. */
+  journal() {
+    const { journal } = this.on;
+    const text = el('span.rp-dim', { text: t('每一題的畫線、價格碰到線的經過和交易理由，換題時存成檔案，可以拿去寫程式分析。') });
+    const row = el('div.rp-capital', {}, text, el('button.rp-btn', { type: 'button', text: t('打開資料夾'), onclick: () => journal.open() }));
+    journal.count().then((n) => (text.textContent = `${t('已經記了 {n} 題。', { n })}${text.textContent}`), () => {});
+    return row;
   }
 
   tiles(s) {

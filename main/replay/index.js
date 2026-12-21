@@ -5,8 +5,10 @@
  * The data is in history.js, the window in windows.js.
  */
 
-const { ipcMain, net } = require('electron');
+const path = require('node:path');
+const { app, ipcMain, net, shell } = require('electron');
 const history = require('./history');
+const journal = require('./journal');
 
 /** One replay never needs more than this; it bounds what a page can ask for. */
 const MAX_SPAN_SEC = 800 * 86400;
@@ -52,6 +54,22 @@ function register({ windows }) {
     const job = running.get(symbol);
     if (job) job.abort.abort();
     return !!job;
+  });
+
+  const journalDir = () => path.join(app.getPath('userData'), 'replay-journal');
+  ipcMain.handle('replay:journal', (_event, entry) => {
+    try {
+      journal.append(journalDir(), entry);
+      return true;
+    } catch (err) {
+      console.warn('[replay] journal not saved:', err.message);
+      return false;
+    }
+  });
+  ipcMain.handle('replay:journal-count', () => journal.count(journalDir()));
+  ipcMain.handle('replay:journal-folder', async () => {
+    require('node:fs').mkdirSync(journalDir(), { recursive: true });
+    return (await shell.openPath(journalDir())) === '';
   });
 
   ipcMain.handle('replay:bars', (_event, { symbol, from, to } = {}) => {

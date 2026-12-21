@@ -105,6 +105,10 @@ const api = {
     /** 5m bars in [from, to] (seconds), packed eight float64 a bar (main/bar-store.js). */
     bars: (symbol, from, to) => ipcRenderer.invoke('replay:bars', { symbol, from, to }),
     onProgress: (cb) => on('replay:progress', cb),
+    /** One question's journal entry (renderer/replay/journal.js), appended to a file. */
+    saveJournal: (entry) => ipcRenderer.invoke('replay:journal', entry),
+    journalCount: () => ipcRenderer.invoke('replay:journal-count'),
+    openJournalFolder: () => ipcRenderer.invoke('replay:journal-folder'),
   },
 
   /* ------------------------------------------------------- datafeed */
