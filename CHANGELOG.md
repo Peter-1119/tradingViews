@@ -6,6 +6,7 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
+- **Higher-interval candles in the bar replay**: 1H, 4H or 1D laid over shorter charts as on the cards, the one still forming growing as the replay plays.
 - **A journal for the bar replay**: each question's drawings (on which interval, on which candle's high or low), whether price held or broke each one afterwards, the trades with why they were taken (#tags too), and how long it took, saved as JSON Lines when moving on, for analysis in a program. Results has a button to the folder.
 - **Ctrl+Z for orders in the bar replay**: dragging a stop or target, the amount and parts, placing and closing half all step back, until the next candle goes by. Also fixed: after typing in the order column, Ctrl+Z and the other keys did nothing while drawing.
 - **Opens and Fibonacci in the bar replay**: the prices the day, week and month opened at, up to 7 days, 4 weeks and 3 months back and by the clock you choose, as on the cards; and a Fibonacci tool (F) that also shows levels past the swing, for new highs.

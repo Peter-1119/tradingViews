@@ -1277,5 +1277,8 @@
   "復盤紀錄": "Journal",
   "每一題的畫線、價格碰到線的經過和交易理由，換題時存成檔案，可以拿去寫程式分析。": "Each question's drawings, how price met them and why each trade was taken, saved to a file as you move on, for working through in a program.",
   "打開資料夾": "Open folder",
-  "已經記了 {n} 題。": "{n} questions kept. "
+  "已經記了 {n} 題。": "{n} questions kept. ",
+  "把大週期 K 棒疊在小週期圖上，還沒收的那根會跟著長；按右鍵或 ▾ 選 1H、4H、1D": "Higher-interval candles over the chart, the one still forming growing as it plays; right-click or ▾ for 1H, 4H or 1D",
+  "選要疊哪個大週期": "Choose the higher interval to lay over",
+  "只疊在比它小的週期上": "Shown only on shorter intervals"
 }

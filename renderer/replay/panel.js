@@ -17,6 +17,8 @@ export const INTERVALS = Object.freeze({ '5m': 300, '15m': 900, '1h': 3600, '4h'
 /** Candles drawn when an interval is opened: two weeks of 5m, and room to play a month more. */
 const SHOWN = 4000;
 const HELD = 14000;
+/** Higher-interval candles laid over a chart, as many as the cards'. */
+const HTF_COUNT = 50;
 /** Candles left of the view when older ones are fetched, and how many at a time. */
 const PREFETCH = 150;
 const PAGE = 4000;
@@ -67,7 +69,7 @@ export class Panel {
     this.chart.onVisibleRangeChange(() => this.extend());
   }
 
-  /** {volume, rsi, macd, boll, opens, levels}, all booleans; openAnchor and openSet are for `levels`. */
+  /** {volume, rsi, macd, boll, opens, levels, htf}, all booleans; openAnchor and openSet are for `levels`, htfInterval for `htf`. */
   setLayers(layers) {
     this.layers = layers;
     if (!this.chart) return;
@@ -80,6 +82,14 @@ export class Panel {
     this.chart.chart.timeScale().applyOptions({});
     this.openDay = null;
     this.markOpens();
+    this.markHtf();
+  }
+
+  /** The higher interval's candles as of now, the last one still forming; none on a chart as long or longer. */
+  markHtf() {
+    const sec = INTERVALS[this.layers.htfInterval];
+    const on = !!(this.layers.htf && sec > this.seconds);
+    this.chart.setHtf(on ? this.tape.bars(sec, HTF_COUNT) : [], on, sec);
   }
 
   /** The opens of days, weeks and months: others only on another day. */
@@ -139,6 +149,7 @@ export class Panel {
     this.chart.setData(this.tape.bars(this.seconds, count));
     this.drawn = this.tape.cursor;
     this.markOpens();
+    this.markHtf();
   }
 
   /** Catch up with the tape: the candles that changed going forward, all of them going back. */
@@ -157,6 +168,7 @@ export class Panel {
     for (const bar of this.tape.barsSince(this.seconds, this.drawn)) this.chart.update(bar);
     this.drawn = this.tape.cursor;
     this.markOpens();
+    this.markHtf();
   }
 
   resetView() {

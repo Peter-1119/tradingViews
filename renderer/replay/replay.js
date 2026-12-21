@@ -19,7 +19,7 @@ import { Desk } from './desk.js';
 import { Record } from './record.js';
 import { Ticket, inR, money } from './ticket.js';
 import { Report, capitalRow } from './report.js';
-import { OpensMenu } from './opens-menu.js';
+import { OpensMenu, HtfMenu } from './opens-menu.js';
 import { OPEN_DEFAULT } from '../sessions.js';
 import { Drawings } from './drawings.js';
 import { History } from './history.js';
@@ -47,7 +47,7 @@ const DEFAULTS = {
   /** Parts to leave in, the share of each but the last in %, and the stop to break-even after TP1. */
   takes: { count: 1, shares: { 2: [50], 3: [40, 30] }, even: false },
   ticket: true,
-  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true, levels: true, openAnchor: 'utc', openSet: [...OPEN_DEFAULT] },
+  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true, levels: true, openAnchor: 'utc', openSet: [...OPEN_DEFAULT], htf: false, htfInterval: '4h' },
 };
 const LAYERS = [
   ['volume', t('成交量')],
@@ -56,6 +56,7 @@ const LAYERS = [
   ['boll', t('布林')],
   ['opens', t('開盤線'), t('亞洲、倫敦、美股的開盤時間')],
   ['levels', t('開盤價'), t('日開、週開、月開的價位；按右鍵或 ▾ 選要畫哪幾條')],
+  ['htf', t('大週期疊圖'), t('把大週期 K 棒疊在小週期圖上，還沒收的那根會跟著長；按右鍵或 ▾ 選 1H、4H、1D')],
 ];
 /** Tool, its key, its name. */
 const TOOLS = [
@@ -173,10 +174,24 @@ class Replay {
         this.applyLayers();
       },
     });
-    this.layerBtns.find((b) => b.dataset.id === 'levels').addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      this.opensMenu.toggle();
+    this.htfMenu = new HtfMenu({
+      layers: this.settings.layers,
+      onChange: () => {
+        this.save();
+        this.applyLayers();
+      },
     });
+    /** Layer button -> its menu, shown beside it and opened by a right-click too. */
+    const menus = { levels: this.opensMenu, htf: this.htfMenu };
+    for (const b of this.layerBtns) {
+      const menu = menus[b.dataset.id];
+      if (!menu) continue;
+      b.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        menu.toggle();
+      });
+    }
+    const layerRow = this.layerBtns.flatMap((b) => (menus[b.dataset.id] ? [b, menus[b.dataset.id].root] : [b]));
     this.drawings = new Drawings(() => this.drawDrawings(), this.history);
     this.toolBtns = TOOLS.map(([id, key, name]) =>
       el('button.rp-tool', { type: 'button', title: `${name} (${key})`, html: icon(id), dataset: { id }, onclick: () => this.drawings.setTool(id) })
@@ -187,7 +202,7 @@ class Replay {
     this.player = el(
       'div.rp-player',
       {},
-      el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.dateBtn, this.layerBtns, this.opensMenu.root, this.twoBtn, this.ticketBtn),
+      el('header.rp-head', {}, this.titleEl, this.clockEl, el('span.rp-gap'), this.dateBtn, layerRow, this.twoBtn, this.ticketBtn),
       el('div.rp-main', {}, el('div.rp-tools', {}, this.toolBtns, el('hr'), this.undoBtn, this.clearBtn), this.charts, this.ticket.root),
       el(
         'footer.rp-foot',
