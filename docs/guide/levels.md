@@ -30,7 +30,7 @@ Daily (teal), weekly (purple) and monthly (pink) opens are drawn as solid lines 
 
 **Nested opens** in the levels panel draws each level's open until the level above it closes:
 
-- each **1H open** (grey) to the close of its **4H** candle
+- each **1H open** (white) to the close of its **4H** candle
 - each **4H open** (orange) to the close of its **day**
 - each **daily open** (blue) to the close of its **week**
 

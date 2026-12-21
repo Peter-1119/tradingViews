@@ -18,11 +18,14 @@ const WEEK = 7 * DAY;
 /** 1970-01-05, the first Monday: weeks are counted from it. */
 const MONDAY = 4 * DAY;
 
-/** Shortest first; `until` is when the period above it ends. */
+/**
+ * Shortest first; `until` is when the period above it ends. Bright and thicker
+ * as the period gets longer, apart from the opens' teal, violet and pink.
+ */
 export const NESTED = Object.freeze([
-  { id: '1H', sec: HOUR, until: (t) => (Math.floor(t / (4 * HOUR)) + 1) * 4 * HOUR, color: '#94a3b8', width: 1 },
-  { id: '4H', sec: 4 * HOUR, until: (t) => (Math.floor(t / DAY) + 1) * DAY, color: '#f59e0b', width: 1.25 },
-  { id: '1D', sec: DAY, until: (t) => Math.floor((t - MONDAY) / WEEK + 1) * WEEK + MONDAY, color: '#60a5fa', width: 1.5 },
+  { id: '1H', sec: HOUR, until: (t) => (Math.floor(t / (4 * HOUR)) + 1) * 4 * HOUR, color: '#e5e7eb', width: 1.25 },
+  { id: '4H', sec: 4 * HOUR, until: (t) => (Math.floor(t / DAY) + 1) * DAY, color: '#ff8a00', width: 2 },
+  { id: '1D', sec: DAY, until: (t) => Math.floor((t - MONDAY) / WEEK + 1) * WEEK + MONDAY, color: '#2f7bff', width: 2.5 },
 ]);
 
 const FONT = "10px 'Segoe UI', -apple-system, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif";
@@ -51,13 +54,44 @@ export function nestedOpens(bars, shortest) {
   return out;
 }
 
-class NestedRenderer {
+/** The names of the lines still in play, over the candles. */
+class TagRenderer {
+  constructor(source) {
+    this.source = source;
+  }
+
+  draw(target) {
+    const tagged = this.source.lines.filter((l) => l.tag);
+    if (!tagged.length) return;
+    target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
+      ctx.save();
+      ctx.font = `600 ${FONT.replace('10px', `${Math.round(10 * vr)}px`)}`;
+      ctx.textBaseline = 'middle';
+      const padX = 3 * hr;
+      const h = Math.round(13 * vr);
+      for (const l of tagged) {
+        // A chip in the line's colour, readable over the candles.
+        const y = Math.round(l.y * vr);
+        const x = Math.round(l.x0 * hr);
+        const w = Math.ceil(ctx.measureText(l.tag).width) + 2 * padX;
+        ctx.fillStyle = l.color;
+        ctx.fillRect(x, y - h / 2, w, h);
+        ctx.fillStyle = '#0b0e14';
+        ctx.fillText(l.tag, x + padX, y + 0.5 * vr);
+      }
+      ctx.restore();
+    });
+  }
+}
+
+/** The lines, beneath the candles. */
+class LineRenderer {
   constructor(source) {
     this.source = source;
   }
 
   draw() {
-    /* beneath the candles, in drawBackground */
+    /* in drawBackground */
   }
 
   drawBackground(target) {
@@ -65,36 +99,29 @@ class NestedRenderer {
     if (!lines.length) return;
     target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
       ctx.save();
-      ctx.font = FONT.replace('10px', `${Math.round(10 * vr)}px`);
-      ctx.textBaseline = 'bottom';
       for (const l of lines) {
         const width = Math.max(1, Math.round(l.width * hr));
         const y = Math.round(l.y * vr) + (width % 2 ? 0.5 : 0);
-        ctx.globalAlpha = 0.85;
         ctx.strokeStyle = l.color;
         ctx.lineWidth = width;
         ctx.beginPath();
         ctx.moveTo(Math.round(l.x0 * hr), y);
         ctx.lineTo(Math.round(l.x1 * hr), y);
         ctx.stroke();
-        if (l.tag) {
-          ctx.globalAlpha = 0.9;
-          ctx.fillStyle = l.color;
-          ctx.fillText(l.tag, Math.round(l.x0 * hr) + 2 * hr, y - 1.5 * vr);
-        }
       }
       ctx.restore();
     });
   }
 }
 
-class NestedPaneView {
-  constructor(source) {
-    this.rendererInstance = new NestedRenderer(source);
+class PaneView {
+  constructor(renderer, z) {
+    this.rendererInstance = renderer;
+    this.z = z;
   }
 
   zOrder() {
-    return 'bottom';
+    return this.z;
   }
 
   renderer() {
@@ -111,7 +138,7 @@ export class NestedOpensPrimitive {
     this.requestUpdate = null;
     /** The opens worked out, and from which candles. */
     this.cache = { key: '', opens: [] };
-    this.views = [new NestedPaneView(this)];
+    this.views = [new PaneView(new LineRenderer(this), 'bottom'), new PaneView(new TagRenderer(this), 'top')];
   }
 
   attached({ requestUpdate }) {
