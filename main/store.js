@@ -277,6 +277,8 @@ function sanitizeCard(raw, index = 0) {
     showHtf: card.showHtf === true,
     // Each 1h open to its 4h close, 4h to the day's, the day's to the week's.
     showNested: card.showNested === true,
+    // The lines still in play out to that close, or only up to now.
+    nestedMode: pick(card.nestedMode, ['full', 'live'], 'full'),
     // The overlay's own interval: what each box spans.
     htfInterval: pick(card.htfInterval, HTF_INTERVALS, '4h'),
     // The user's drawings hidden for a clean chart; they stay in their stores.

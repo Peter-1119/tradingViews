@@ -10,6 +10,11 @@
  * drawn; on a 1h chart every candle's open would be one.
  *
  * Periods are the exchange's: UTC, the week from Monday.
+ *
+ * Two ways to draw the lines still in play: 'full' runs each to the close of
+ * the candle above it, out over the empty space ahead; 'live' stops each at the
+ * candle now forming, so that it grows with time and keeps clear of whatever
+ * is drawn ahead of the price.
  */
 
 const HOUR = 3600;
@@ -22,6 +27,8 @@ const MONDAY = 4 * DAY;
  * Shortest first; `until` is when the period above it ends. Bright and thicker
  * as the period gets longer, apart from the opens' teal, violet and pink.
  */
+export const NESTED_MODES = Object.freeze(['full', 'live']);
+
 export const NESTED = Object.freeze([
   { id: '1H', sec: HOUR, until: (t) => (Math.floor(t / (4 * HOUR)) + 1) * 4 * HOUR, color: '#e5e7eb', width: 1.25 },
   { id: '4H', sec: 4 * HOUR, until: (t) => (Math.floor(t / DAY) + 1) * DAY, color: '#ff8a00', width: 2 },
@@ -134,10 +141,11 @@ export class NestedOpensPrimitive {
   constructor(card) {
     this.card = card;
     this.enabled = false;
+    this.mode = 'full';
     this.lines = [];
     this.requestUpdate = null;
     /** The opens worked out, and from which candles. */
-    this.cache = { key: '', opens: [] };
+    this.cache = { bars: null, key: '', opens: [] };
     this.views = [new PaneView(new LineRenderer(this), 'bottom'), new PaneView(new TagRenderer(this), 'top')];
   }
 
@@ -157,20 +165,27 @@ export class NestedOpensPrimitive {
     this.lines = this.enabled ? this.layout() : [];
   }
 
-  setEnabled(enabled) {
-    if (this.enabled === !!enabled) return;
+  setEnabled(enabled, mode = this.mode) {
+    const next = NESTED_MODES.includes(mode) ? mode : 'full';
+    if (this.enabled === !!enabled && this.mode === next) return;
     this.enabled = !!enabled;
+    this.mode = next;
     if (this.requestUpdate) this.requestUpdate();
   }
 
-  /** The opens, again only when a candle has been added or the history has changed. */
+  /**
+   * The opens, again only when a candle has been added or the history has
+   * changed. The array itself is part of the key: another symbol's history
+   * comes as a new array of the same length over the same times, and its
+   * opens are at other prices.
+   */
   opens() {
     const { bars } = this.card;
     if (bars.length < 2) return [];
     const barSec = Math.round(this.card.secondsPerBar());
     const key = `${bars.length}:${bars[0].time}:${bars[bars.length - 1].time}:${barSec}`;
     // Half again the candle, against a gap in the history pulling the average up.
-    if (this.cache.key !== key) this.cache = { key, opens: nestedOpens(bars, barSec * 1.5) };
+    if (this.cache.bars !== bars || this.cache.key !== key) this.cache = { bars, key, opens: nestedOpens(bars, barSec * 1.5) };
     return this.cache.opens;
   }
 
@@ -181,11 +196,13 @@ export class NestedOpensPrimitive {
     const colors = Object.fromEntries(NESTED.map((l) => [l.id, l]));
     // Only those whose longer candle has not closed are named: the rest are history.
     const now = card.bars[card.bars.length - 1].time;
+    // In 'live', no further than the close of the candle now forming.
+    const edge = this.mode === 'live' ? now + Math.round(card.secondsPerBar()) : Infinity;
     const out = [];
     for (const o of this.opens()) {
       // On bar boundaries, as the higher-timeframe boxes are.
       const from = card.logicalFromTime(o.from) - 0.5;
-      const to = card.logicalFromTime(o.to) - 0.5;
+      const to = card.logicalFromTime(Math.min(o.to, edge)) - 0.5;
       if (!(to > range.from - 1 && from < range.to + 1)) continue;
       const x0 = card.logicalToX(from);
       const x1 = card.logicalToX(to);

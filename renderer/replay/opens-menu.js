@@ -8,7 +8,7 @@
 import { el } from '../util.js';
 import { t } from '../i18n.js';
 import { OPEN_DEFAULT, OPEN_KEYS } from '../sessions.js';
-import { OPENS_MENU } from '../ui/toolbar.js';
+import { OPENS_MENU, NESTED_MENU } from '../ui/toolbar.js';
 
 /** The higher intervals that can be laid over a chart: those the tape builds. */
 export const HTF_INTERVALS = ['1h', '4h', '1d'];
@@ -102,6 +102,27 @@ export class HtfMenu extends Drop {
       ...HTF_INTERVALS.map((value) => this.item({ value, label: value.toUpperCase() }, htf && htfInterval === value)),
       this.item({ value: 'off', label: t('關閉') }, !htf),
       el('p.rp-dim', { text: t('只疊在比它小的週期上') })
+    );
+  }
+}
+
+export class NestedMenu extends Drop {
+  /** @param {{layers: object, onChange: () => void}} options  `layers` is edited in place: nested, nestedMode */
+  constructor({ layers, onChange }) {
+    super({ layers, onChange, title: t('還沒收的線畫到哪裡') });
+  }
+
+  /** As on the cards: a choice turns the lines on too. */
+  choose(value) {
+    Object.assign(this.layers, { nested: true, nestedMode: value.slice(5) });
+    this.onChange();
+    this.render();
+  }
+
+  render() {
+    const { nested, nestedMode } = this.layers;
+    this.box.replaceChildren(
+      ...NESTED_MENU.map((x) => (x.heading ? el('p.rp-dim', { text: x.heading }) : this.item(x, nested && x.value === `mode:${nestedMode}`)))
     );
   }
 }

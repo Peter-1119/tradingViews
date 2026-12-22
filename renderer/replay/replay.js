@@ -19,7 +19,7 @@ import { Desk } from './desk.js';
 import { Record } from './record.js';
 import { Ticket, inR, money } from './ticket.js';
 import { Report, capitalRow } from './report.js';
-import { OpensMenu, HtfMenu } from './opens-menu.js';
+import { OpensMenu, HtfMenu, NestedMenu } from './opens-menu.js';
 import { OPEN_DEFAULT } from '../sessions.js';
 import { Drawings } from './drawings.js';
 import { History } from './history.js';
@@ -47,7 +47,7 @@ const DEFAULTS = {
   /** Parts to leave in, the share of each but the last in %, and the stop to break-even after TP1. */
   takes: { count: 1, shares: { 2: [50], 3: [40, 30] }, even: false },
   ticket: true,
-  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true, levels: true, openAnchor: 'utc', openSet: [...OPEN_DEFAULT], htf: false, htfInterval: '4h', nested: false },
+  layers: { volume: true, rsi: false, macd: false, boll: false, opens: true, levels: true, openAnchor: 'utc', openSet: [...OPEN_DEFAULT], htf: false, htfInterval: '4h', nested: false, nestedMode: 'full' },
 };
 const LAYERS = [
   ['volume', t('成交量')],
@@ -56,7 +56,7 @@ const LAYERS = [
   ['boll', t('布林')],
   ['opens', t('開盤線'), t('亞洲、倫敦、美股的開盤時間')],
   ['levels', t('開盤價'), t('日開、週開、月開的價位；按右鍵或 ▾ 選要畫哪幾條')],
-  ['nested', t('逐級開盤線'), t('每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤')],
+  ['nested', t('逐級開盤線'), t('每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤；按右鍵或 ▾ 選線條畫到哪裡')],
   ['htf', t('大週期疊圖'), t('把大週期 K 棒疊在小週期圖上，還沒收的那根會跟著長；按右鍵或 ▾ 選 1H、4H、1D')],
 ];
 /** Tool, its key, its name. */
@@ -182,8 +182,15 @@ class Replay {
         this.applyLayers();
       },
     });
+    this.nestedMenu = new NestedMenu({
+      layers: this.settings.layers,
+      onChange: () => {
+        this.save();
+        this.applyLayers();
+      },
+    });
     /** Layer button -> its menu, shown beside it and opened by a right-click too. */
-    const menus = { levels: this.opensMenu, htf: this.htfMenu };
+    const menus = { levels: this.opensMenu, htf: this.htfMenu, nested: this.nestedMenu };
     for (const b of this.layerBtns) {
       const menu = menus[b.dataset.id];
       if (!menu) continue;

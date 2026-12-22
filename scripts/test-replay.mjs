@@ -12,7 +12,7 @@ import { Desk, breakEven, FEES, sizeOf } from '../renderer/replay/desk.js';
 import { Record, summarize } from '../renderer/replay/record.js';
 import { Drawings, moved, reference } from '../renderer/replay/drawings.js';
 import { History } from '../renderer/replay/history.js';
-import { nestedOpens } from '../renderer/nested-opens-primitive.js';
+import { nestedOpens, NestedOpensPrimitive } from '../renderer/nested-opens-primitive.js';
 import { Journal, episodes, partsOf, snapsOf, nearby, tagsOf } from '../renderer/replay/journal.js';
 import { hiddenDates, openPrices, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
 
@@ -715,6 +715,39 @@ await t('nested opens: each to the close above it, only longer than the candles,
   const fives = Array.from({ length: 24 }, (_, i) => ({ time: t0 + 2 * H + i * 300, open: i }));
   const hours = nestedOpens(fives, 450).filter((x) => x.level === '1H');
   assert.deepEqual(hours.map((x) => [x.price, at(x.to)]), [[0, '03-18T04:00'], [12, '03-18T04:00']]);
+});
+
+await t('nested opens: another symbol over the same times gets its own lines; live stops at the candle now forming', () => {
+  const H = 3600;
+  const t0 = Date.UTC(2024, 2, 18) / 1000; // a Monday, 00:00 UTC
+  const make = (base) => Array.from({ length: 6 }, (_, i) => ({ time: t0 + i * H, open: base + i }));
+  // Ten px a candle, y the price itself: enough of a chart to lay the lines out.
+  const card = {
+    bars: make(100),
+    secondsPerBar: () => H,
+    chart: { timeScale: () => ({ getVisibleLogicalRange: () => ({ from: 0, to: 40 }) }) },
+    logicalFromTime: (time) => (time - card.bars[0].time) / H,
+    logicalToX: (logical) => logical * 10,
+    priceToY: (price) => price,
+  };
+  const prim = new NestedOpensPrimitive(card);
+  prim.setEnabled(true);
+  prim.updateAllViews();
+  const fourH = () => prim.lines.filter((l) => l.width === 2).map((l) => [l.y, l.x0, l.x1]);
+  assert.deepEqual(fourH(), [[104, 35, 235], [100, -5, 235]]);
+  // Same length, same times, another coin: a new array, not the cached lines.
+  card.bars = make(5000);
+  prim.updateAllViews();
+  assert.deepEqual(fourH(), [[5004, 35, 235], [5000, -5, 235]]);
+  // Live: to the close of the last candle (index 5, so x = 55), not to the day's close.
+  prim.setEnabled(true, 'live');
+  prim.updateAllViews();
+  assert.deepEqual(fourH(), [[5004, 35, 55], [5000, -5, 55]]);
+  // A line whose period has closed is drawn whole either way.
+  card.bars = Array.from({ length: 30 }, (_, i) => ({ time: t0 + i * H, open: 1 + i }));
+  prim.updateAllViews();
+  const first = prim.lines.find((l) => l.width === 2 && l.y === 1);
+  assert.deepEqual([first.x0, first.x1], [-5, 235]);
 });
 
 /* -------------------------------------------------------------- journal */

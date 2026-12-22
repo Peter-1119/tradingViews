@@ -1904,9 +1904,13 @@ export class CardChart {
     this.htf.setEnabled(enabled);
   }
 
-  /** Each 1h open to its 4h close, each 4h open to its day's, each day's to its week's. */
-  setNestedOpens(enabled) {
-    this.nestedOpens.setEnabled(enabled);
+  /**
+   * Each 1h open to its 4h close, each 4h open to its day's, each day's to its
+   * week's. `mode` 'full' draws the lines still in play out to that close,
+   * 'live' only as far as the candle now forming.
+   */
+  setNestedOpens(enabled, mode = 'full') {
+    this.nestedOpens.setEnabled(enabled, mode);
   }
 
   /* ----------------------------------------------------------- lifecycle */

@@ -34,7 +34,14 @@ Daily (teal), weekly (purple) and monthly (pink) opens are drawn as solid lines 
 - each **4H open** (orange) to the close of its **day**
 - each **daily open** (blue) to the close of its **week**
 
-While the candle above has not closed the line goes on; once it has, the line ends. What is on screen is the opens still in play inside the larger candle, where moves within the day often turn. Periods are the exchange's: UTC, weeks from Monday, unlike the opens above, whose boundary can be moved. Only levels longer than the chart's interval are drawn: a 1H chart shows 4H and daily lines, not 1H. They are worked out from the candles loaded, leaving out the partial period at the far left.
+While the candle above has not closed the line goes on; once it has, the line ends. What is on screen is the opens still in play inside the larger candle, where moves within the day often turn. Periods are the exchange's: UTC, weeks from Monday, unlike the opens above, whose boundary can be moved. Only levels longer than the chart's interval are drawn: a 1H chart shows 4H and daily lines, not 1H. They are worked out from the candles loaded, leaving out the partial period at the far left, and again whenever the card switches symbol or interval.
+
+Right-click the row (or click its ⋯) to choose how far the lines still in play reach:
+
+- **To the close above** (the default): each runs to the close of the candle above it, so the whole span is in view, out over the empty space to the right of the price.
+- **Only up to now**: each stops at the candle now forming and grows to the right as time passes, so it keeps clear of the space and drawings ahead of the price.
+
+Lines whose period has closed are drawn whole either way. The bar replay has the same choice, on the ▾ beside its button.
 
 ## Highs and lows
 

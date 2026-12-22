@@ -765,7 +765,10 @@ export class CardView {
       return;
     }
     if (id === 'nested') {
-      this.onPatch({ showNested: !this.card.showNested });
+      // A click switches the lines; a right-click picks how far they reach,
+      // and turns them on too.
+      if (value && value.startsWith('mode:')) this.onPatch({ showNested: true, nestedMode: value.slice(5) });
+      else this.onPatch({ showNested: !this.card.showNested });
       return;
     }
     if (id === 'macd') {
@@ -1583,7 +1586,7 @@ export class CardView {
       macd: this.card.showMacd === true,
       cvd: this.card.showCvd ? this.card.cvdAnchor || 'none' : null,
     });
-    this.chart.setNestedOpens(this.card.showNested === true);
+    this.chart.setNestedOpens(this.card.showNested === true, this.card.nestedMode);
     this.chart.setBollinger(
       this.card.showBoll ? { period: Number(this.card.bollPeriod) || 20, mult: Number(this.card.bollMult) || 2 } : null
     );
@@ -2292,6 +2295,7 @@ export class CardView {
     this.toolbar.setMenuValue('rsi', `len:${this.card.rsiPeriod || '14'}`, 'len');
     this.toolbar.setToggled('macd', this.card.showMacd);
     this.toolbar.setToggled('nested', this.card.showNested === true);
+    this.toolbar.setMenuValue('nested', `mode:${this.card.nestedMode || 'full'}`, 'mode');
     this.toolbar.setMenuValue('boll', this.card.showBoll ? 'on' : 'off');
     this.toolbar.setMenuValue('boll', `len:${this.card.bollPeriod || '20'}`, 'len');
     this.toolbar.setMenuValue('boll', `mult:${this.card.bollMult || '2'}`, 'mult');
@@ -4591,6 +4595,7 @@ export class CardView {
         next.rsiPeriod !== prev.rsiPeriod ||
         next.showMacd !== prev.showMacd ||
         next.showNested !== prev.showNested ||
+        next.nestedMode !== prev.nestedMode ||
         next.showBoll !== prev.showBoll ||
         next.bollPeriod !== prev.bollPeriod ||
         next.bollMult !== prev.bollMult ||

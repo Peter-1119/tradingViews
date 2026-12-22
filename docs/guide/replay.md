@@ -50,7 +50,7 @@ Drag a Fibonacci retracement from the start of the swing to its end. Besides the
 
 **Opens** above the charts draws the prices the day, the week and the month opened at; one out of view is named at the edge. Right-click it, or press **▾** beside it, to choose as on the cards: the last 7 days, 4 weeks and 3 months, and whose clock the day starts by (UTC unless changed). **Session lines** are another thing: the times Asia, London and New York open.
 
-**Nested opens** are the cards': each 1H open to its 4H close, each 4H open to the day's close, each daily open to the week's, a colour per level; see [Levels](levels.md).
+**Nested opens** are the cards': each 1H open to its 4H close, each 4H open to the day's close, each daily open to the week's, a colour per level; the ▾ beside it (or a right-click) picks whether the lines still in play run to that close or only up to now; see [Levels](levels.md).
 
 **Higher interval** draws the last 50 candles of 1H, 4H or 1D as translucent boxes behind the shorter candles; right-click it, or press **▾** beside it, to choose (4H unless changed). The candle still forming has a dashed edge and grows as the replay plays, to watch the short candles make up the long one. It shows only on shorter intervals: with 4H chosen, a 4h or 1d chart has none.
 

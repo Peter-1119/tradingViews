@@ -152,6 +152,16 @@ export const CATEGORIES = [
   },
 ];
 
+/**
+ * How far the nested opens still in play reach: shared with the bar replay's
+ * menu, so that the two offer the same choices.
+ */
+export const NESTED_MENU = Object.freeze([
+  { heading: t('還沒收的線畫到哪裡') },
+  { value: 'mode:full', group: 'mode', label: t('畫到上一級收盤（整段）'), title: t('1H 開盤直接畫到 4H 收盤，看得到整段範圍') },
+  { value: 'mode:live', group: 'mode', label: t('只畫到現在（隨時間延伸）'), title: t('線只畫到目前這根 K 棒，隨時間往右長，不擋住右邊的空白和繪圖') },
+]);
+
 export const TOOLS = [
   { id: 'cursor', label: t('游標'), hint: t('游標(雙擊加水平線、Shift 拖曳量測)') },
   { id: 'level', label: t('水平線'), hint: t('水平支撐壓力線:點一下放線') },
@@ -247,8 +257,12 @@ export const TOOLS = [
     id: 'nested',
     cat: 'levels',
     label: t('逐級開盤線'),
-    hint: t('逐級開盤線：每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤，顏色分級；只畫比圖表週期大的'),
+    hint: t('逐級開盤線：每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤，顏色分級；只畫比圖表週期大的。按右鍵選線條畫到哪裡'),
     toggle: true,
+    // A click switches the lines; a right-click picks how far the ones still
+    // in play reach.
+    contextMenu: true,
+    menu: NESTED_MENU,
   },
   {
     id: 'opens',
@@ -690,6 +704,7 @@ export class Toolbar {
         const item = el('button.card__rail-menu-item', {
           type: 'button',
           text: typeof option.label === 'function' ? option.label() : option.label,
+          title: option.title || null,
           onclick: () => {
             this.closeMenu();
             this.onSelect(tool.id, option.value);

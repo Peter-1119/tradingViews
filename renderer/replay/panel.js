@@ -69,7 +69,7 @@ export class Panel {
     this.chart.onVisibleRangeChange(() => this.extend());
   }
 
-  /** {volume, rsi, macd, boll, opens, levels, htf, nested}, all booleans; openAnchor and openSet are for `levels`, htfInterval for `htf`. */
+  /** {volume, rsi, macd, boll, opens, levels, htf, nested}, all booleans; openAnchor and openSet are for `levels`, htfInterval for `htf`, nestedMode ('full' or 'live') for `nested`. */
   setLayers(layers) {
     this.layers = layers;
     if (!this.chart) return;
@@ -78,7 +78,7 @@ export class Panel {
     this.chart.setVolumeVisible(layers.volume);
     this.chart.setIndicators({ rsi: layers.rsi ? 14 : null, macd: layers.macd });
     this.chart.setBollinger(layers.boll ? { period: 20, mult: 2 } : null);
-    this.chart.setNestedOpens(layers.nested);
+    this.chart.setNestedOpens(layers.nested, layers.nestedMode);
     this.opens.enabled = layers.opens && this.seconds <= 3600;
     this.chart.chart.timeScale().applyOptions({});
     this.openDay = null;

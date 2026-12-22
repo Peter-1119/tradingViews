@@ -1281,7 +1281,12 @@
   "選要疊哪個大週期": "Choose the higher interval to lay over",
   "只疊在比它小的週期上": "Shown only on shorter intervals",
   "逐級開盤線": "Nested opens",
-  "逐級開盤線：每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤，顏色分級；只畫比圖表週期大的": "Nested opens: each 1H open drawn to the close of its 4H candle, each 4H open to the day's close, each daily open to the week's, a colour per level; only levels longer than the chart's interval",
-  "每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤": "Each 1H open drawn to the close of its 4H candle, each 4H open to the day's close, each daily open to the week's",
-  "價位與結構：成交量分布、大週期疊圖、逐級開盤線、開盤價、高低點": "Levels and structure: volume profile, higher-timeframe overlay, nested opens, opens, highs / lows"
+  "逐級開盤線：每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤，顏色分級；只畫比圖表週期大的。按右鍵選線條畫到哪裡": "Nested opens: each 1H open drawn to the close of its 4H candle, each 4H open to the day's close, each daily open to the week's, a colour per level; only levels longer than the chart's interval. Right-click to choose how far the lines reach",
+  "每個 1H 開盤畫到它所在的 4H 收盤，4H 開盤畫到日 K 收盤，日開畫到週 K 收盤；按右鍵或 ▾ 選線條畫到哪裡": "Each 1H open drawn to the close of its 4H candle, each 4H open to the day's close, each daily open to the week's; right-click or ▾ to choose how far the lines reach",
+  "價位與結構：成交量分布、大週期疊圖、逐級開盤線、開盤價、高低點": "Levels and structure: volume profile, higher-timeframe overlay, nested opens, opens, highs / lows",
+  "還沒收的線畫到哪裡": "How far the lines still in play reach",
+  "畫到上一級收盤（整段）": "To the close above (the whole span)",
+  "1H 開盤直接畫到 4H 收盤，看得到整段範圍": "A 1H open drawn right to its 4H close, so the whole span shows",
+  "只畫到現在（隨時間延伸）": "Only up to now (grows with time)",
+  "線只畫到目前這根 K 棒，隨時間往右長，不擋住右邊的空白和繪圖": "Lines stop at the candle now forming and grow to the right with time, clear of the space and drawings ahead"
 }
