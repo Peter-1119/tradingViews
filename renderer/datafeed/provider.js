@@ -36,7 +36,7 @@ export class DataProvider {
   /**
    * Historical bars, oldest first.
    * @param {string} symbol
-   * @param {string} interval  '1m' | '5m' | '15m' | '1h' | '4h' | '1d'
+   * @param {string} interval  '1m' | '5m' | '15m' | '30m' | '1h' | '4h' | '1d'
    * @param {number} limit
    * @returns {Promise<Bar[]>}
    */
@@ -99,7 +99,7 @@ export const INTERVAL_MS = Object.freeze({
   '1m': 60_000,
   '5m': 5 * 60_000,
   '15m': 15 * 60_000,
-  // Not a card interval; the 09:30 New York open needs half-hour bars.
+  // Also the 09:30 New York open's, which needs half-hour bars.
   '30m': 30 * 60_000,
   '1h': 60 * 60_000,
   '4h': 4 * 60 * 60_000,

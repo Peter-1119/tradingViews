@@ -24,7 +24,7 @@ Or **pick a date and time**: under "Or pick a date and time", choose the symbol 
 | `Space` | Play / pause |
 | `→` / `←` | Forward / back one candle of the chart with the blue border |
 | `Shift+→` / `Shift+←` | Forward / back one 5m candle |
-| `1`–`5` | Interval: 5m, 15m, 1h, 4h, 1d |
+| `1`–`6` | Interval: 5m, 15m, 30m, 1h, 4h, 1d |
 | `N` | Next question |
 | `Alt+R` | Reset the view |
 

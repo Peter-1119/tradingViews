@@ -12,7 +12,7 @@ import { OpensPrimitive } from './opens-primitive.js';
 import { OrderLines } from './order-lines.js';
 import { DrawingLayer } from './drawing-layer.js';
 
-export const INTERVALS = Object.freeze({ '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 });
+export const INTERVALS = Object.freeze({ '5m': 300, '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400, '1d': 86400 });
 
 /** Candles drawn when an interval is opened: two weeks of 5m, and room to play a month more. */
 const SHOWN = 4000;

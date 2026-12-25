@@ -83,7 +83,7 @@ const HISTORY_PREFETCH_BARS = 20;
 /** Higher-timeframe candles kept and drawn: enough to read a trend, and cheap. */
 const HTF_COUNT = 50;
 /** Card intervals a 4h block is more than one candle on (the 4H-session profile). */
-const BELOW_4H = ['1m', '5m', '15m', '1h'];
+const BELOW_4H = ['1m', '5m', '15m', '30m', '1h'];
 
 const MARKET_IDS = Object.keys(MARKET_LABELS);
 const otherMarket = (market) => (market === 'perp' ? 'spot' : 'perp');

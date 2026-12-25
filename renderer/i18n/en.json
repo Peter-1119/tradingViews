@@ -1301,5 +1301,7 @@
   "先選日期和時間": "Pick a date and time first",
   "{symbol} 的資料從 {from} 到 {to}": "{symbol} has history from {from} to {to}",
   "自己選的時間，不列入成績": "A moment of your choosing: not counted",
-  "電腦的時間": "The computer's time"
+  "電腦的時間": "The computer's time",
+  "30 分": "30m",
+  "30分K": "30m bars"
 }

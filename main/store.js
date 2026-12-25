@@ -14,7 +14,7 @@ const { screen } = require('electron');
 const { randomUUID } = require('crypto');
 const drawingFile = require('./drawing-file');
 
-const INTERVALS = ['1m', '5m', '15m', '1h', '4h', '1d'];
+const INTERVALS = ['1m', '5m', '15m', '30m', '1h', '4h', '1d'];
 const CHART_TYPES = ['candlestick', 'line', 'area'];
 const VP_MODES = ['off', 'session4h', 'visible', 'day'];
 /** Higher-timeframe overlay intervals; '1w' is Binance's weekly (Monday 00:00 UTC). */
