@@ -1288,5 +1288,10 @@
   "畫到上一級收盤（整段）": "To the close above (the whole span)",
   "1H 開盤直接畫到 4H 收盤，看得到整段範圍": "A 1H open drawn right to its 4H close, so the whole span shows",
   "只畫到現在（隨時間延伸）": "Only up to now (grows with time)",
-  "線只畫到目前這根 K 棒，隨時間往右長，不擋住右邊的空白和繪圖": "Lines stop at the candle now forming and grow to the right with time, clear of the space and drawings ahead"
+  "線只畫到目前這根 K 棒，隨時間往右長，不擋住右邊的空白和繪圖": "Lines stop at the candle now forming and grow to the right with time, clear of the space and drawings ahead",
+  "倉位": "Size",
+  "顆": "coins",
+  "用 U 或幣的數量下單；價格偽裝時，數量是用換算後的價格算的": "Size in U or in coins; with prices disguised, coins are counted at the disguised price",
+  "約 {u} U": "about {u} U",
+  "約 {n} 顆": "about {n} coins"
 }

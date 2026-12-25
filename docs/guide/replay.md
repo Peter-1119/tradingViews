@@ -26,7 +26,7 @@ Every question has a seven-character **code**. Enter it on the setup page to pla
 | `N` | Next question |
 | `Alt+R` | Reset the view |
 
-Two charts show two intervals at the same moment. The last 4h or 1d candle is shown **half-formed**, as it looked at that time; its close is not given away.
+Two charts, one above the other so each keeps the full width of time, show two intervals at the same moment. The last 4h or 1d candle is shown **half-formed**, as it looked at that time; its close is not given away.
 
 Drag a chart to the right, or zoom out, and older history loads by itself, back to the symbol's first day. To find old levels, 4h or 1d is the quickest.
 
@@ -62,9 +62,9 @@ The order column on the right uses a practice balance, separate from the paper a
 
 `Ctrl+Z`, or **↶** beside the charts, also takes back what you did to the order: dragging a stop or target, changing the amount or the parts, cancelling, placing, closing half. An order placed by mistake can be withdrawn without a trace until the next candle. With an order or a position on, a candle going by settles what came before it, and closing the whole position cannot be undone.
 
-1. Press **Long** or **Short**, and choose market or limit.
+1. Press **Long** or **Short**, and choose market or limit; the last choice is kept.
 2. Drag the **stop** and **target** lines to where they belong, or type the prices. The 0.5% and 1% they start at are only a starting point.
-3. Enter the **position size**: what the whole position is worth in U (margin × leverage). The last one is remembered. Below it you see what the stop would lose, in U and as a share of the balance, for information only.
+3. Enter the **size**: with **U** beside it, what the whole position is worth in U (margin × leverage); with **coins**, how many coins. The other is worked out for you, and both are remembered. With prices disguised, coins are counted at the disguised price, so they differ from the real count. Below it you see what the stop would lose, in U and as a share of the balance, for information only.
 4. Place the order.
 
 **Scaling out:** under Taking profit choose all at once, 2 parts or 3 parts (TP1, TP2, TP3). Every price and share can be changed; the last part is all that is left, and may have no price, to run until the stop. With "Stop to break-even after TP1" ticked, the stop moves by itself on the candle that reaches TP1.

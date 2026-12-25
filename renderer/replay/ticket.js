@@ -22,7 +22,7 @@ export class Ticket {
   /**
    * @param {{settings: object, onChange: () => void, onPlace: () => void, onCancel: () => void,
    *          onClose: (fraction: number) => void, onAmend: (patch: object) => void, onSetting: () => void, onKeep: () => void}} on
-   *        `settings.amount` and `takes` are edited in place; `onKeep` comes before each change to the plan
+   *        `settings.amount`, `qty`, `unit`, `takes` and `orderType` are edited in place; `onKeep` comes before each change to the plan
    */
   constructor(on) {
     this.on = on;
@@ -79,15 +79,27 @@ export class Ticket {
     });
     this.evenRow = el('label.rp-check', {}, this.even, t('到 TP1 後，止損移到成本'));
 
+    // The size in U, or in coins; each is kept as typed, and the other worked out from the entry.
     this.amount = number((value) => {
       on.onKeep();
-      on.settings.amount = value;
+      if (this.coins) on.settings.qty = value;
+      else on.settings.amount = value;
+      on.onSetting();
+    });
+    this.unit = el('select.rp-input.rp-share.rp-unit', { title: t('用 U 或幣的數量下單；價格偽裝時，數量是用換算後的價格算的') }, [
+      el('option', { value: 'U', text: 'U' }),
+      el('option', { value: 'coin', text: t('顆') }),
+    ]);
+    this.unit.value = this.coins ? 'coin' : 'U';
+    this.unit.addEventListener('change', () => {
+      on.onKeep();
+      on.settings.unit = this.unit.value;
       on.onSetting();
     });
     this.plan = el(
       'div',
       {},
-      el('label.rp-field', {}, el('span', { text: t('倉位金額（U）') }), this.amount),
+      el('label.rp-field', {}, el('span', { text: t('倉位') }), this.unit, this.amount),
       el('label.rp-field', {}, el('span', { text: t('止盈方式') }), this.count),
       this.evenRow
     );
@@ -121,13 +133,19 @@ export class Ticket {
     this.say('');
   }
 
+  /** Is the size given in coins? */
+  get coins() {
+    return this.on.settings.unit === 'coin';
+  }
+
   /** The way back to the plan as it is now. */
   mark() {
     const { settings } = this.on;
-    const { draft, amount, takes } = structuredClone({ draft: this.draft, amount: settings.amount, takes: settings.takes });
+    const { draft, amount, qty, unit, takes } = structuredClone({ draft: this.draft, amount: settings.amount, qty: settings.qty, unit: settings.unit, takes: settings.takes });
     return () => {
       this.draft = draft;
-      settings.amount = amount;
+      Object.assign(settings, { amount, qty, unit });
+      this.unit.value = this.coins ? 'coin' : 'U';
       Object.assign(settings.takes, takes);
       this.count.value = takes.count;
       this.even.checked = takes.even;
@@ -147,18 +165,21 @@ export class Ticket {
 
   choose(side) {
     this.on.onKeep();
-    this.draft = { side, type: this.draft ? this.draft.type : 'market', touched: false, since: this.draft ? this.draft.since : Date.now() };
+    const type = this.draft ? this.draft.type : this.on.settings.orderType === 'limit' ? 'limit' : 'market';
+    this.draft = { side, type, touched: false, since: this.draft ? this.draft.since : Date.now() };
     this.suggest();
     this.say('');
     this.on.onChange();
   }
 
+  /** Kept for the next order too: most people use the one kind. */
   setType(type) {
     this.on.onKeep();
     this.draft.type = type;
     this.draft.touched = false;
     this.suggest();
-    this.on.onChange();
+    this.on.settings.orderType = type;
+    this.on.onSetting();
   }
 
   suggest() {
@@ -203,7 +224,9 @@ export class Ticket {
     const rest = Math.round((1 - given.reduce((sum, x) => sum + x, 0)) * 100) / 100;
     const takes = this.draft.takes.map((price, i) => ({ price: price || null, share: i < count - 1 ? given[i] : rest }));
     const thinkSec = Math.round((Date.now() - this.draft.since) / 1000);
-    return { ...this.draft, takes, even: even && count > 1, amount: this.on.settings.amount, note: this.why.value.trim(), thinkSec };
+    const entry = this.draft.type === 'limit' ? this.draft.limit : this.last;
+    const amount = this.coins ? this.on.settings.qty * entry : this.on.settings.amount;
+    return { ...this.draft, takes, even: even && count > 1, amount, note: this.why.value.trim(), thinkSec };
   }
 
   /** @param {{last: number, note: string, off: boolean}} now  `off`: no trading any more on this question */
@@ -230,7 +253,7 @@ export class Ticket {
     // Empty for each new plan; what a working order or a position has, otherwise.
     const held = p || o;
     if (document.activeElement !== this.why && (held || !this.draft)) this.why.value = held ? held.note || '' : '';
-    if (document.activeElement !== this.amount) this.amount.value = plain(this.on.settings.amount);
+    if (document.activeElement !== this.amount) this.amount.value = plain(this.coins ? this.on.settings.qty : this.on.settings.amount);
 
     const on = (node, active) => node.classList.toggle('is-active', !!active);
     on(this.long, shown && shown.side > 0);
@@ -276,7 +299,8 @@ export class Ticket {
     const plan = o || this.planned;
     if (!(plan.stop > 0 && plan.amount > 0)) return [];
     const s = sizeOf(plan, last);
-    const list = [[t('打到止損'), `${money(-s.loss)} U · ${((s.loss / this.desk.equity) * 100).toFixed(1)}%`, 'is-down']];
+    const list = [[t('倉位'), this.coins ? t('約 {u} U', { u: money(plan.amount) }) : t('約 {n} 顆', { n: plain(s.qty) })]];
+    list.push([t('打到止損'), `${money(-s.loss)} U · ${((s.loss / this.desk.equity) * 100).toFixed(1)}%`, 'is-down']);
     if (s.ratio !== null) list.push([t('全部打到止盈'), `${money(s.reward)} U · ${inR(s.ratio)}`, s.reward > 0 ? 'is-up' : 'is-down']);
     if (o) list.push([t('狀態'), t('等待成交')]);
     return list;

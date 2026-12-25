@@ -6,6 +6,7 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
+- The bar replay's two charts are now one above the other, each with the full width of time; market or limit is remembered from the last order; and the size can be given in coins.
 - **Nested opens**, on the cards and in the bar replay: each 1H open drawn to the close of its 4H candle, each 4H open to the day's, each daily open to the week's, a colour per level, for the opens still in play inside the larger candle. A right-click picks whether the lines still in play run to that close or only up to the candle now forming, growing with time so they stay clear of drawings ahead of the price. Switching symbol now redraws them at the new symbol's prices; they had stayed at the old one's.
 - **Higher-interval candles in the bar replay**: 1H, 4H or 1D laid over shorter charts as on the cards, the one still forming growing as the replay plays.
 - **A journal for the bar replay**: each question's drawings (on which interval, on which candle's high or low), whether price held or broke each one afterwards, the trades with why they were taken (#tags too), and how long it took, saved as JSON Lines when moving on, for analysis in a program. Results has a button to the folder.

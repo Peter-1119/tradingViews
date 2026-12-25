@@ -42,8 +42,12 @@ const DEFAULTS = {
   intervals: ['5m', '1h'],
   two: true,
   speed: 1,
-  /** Value of a position, in U. */
+  /** Value of a position, in U; or its size in coins, with `unit` 'coin'. */
   amount: 1000,
+  qty: 0.1,
+  unit: 'U',
+  /** Market or limit, as last chosen. */
+  orderType: 'market',
   /** Parts to leave in, the share of each but the last in %, and the stop to break-even after TP1. */
   takes: { count: 1, shares: { 2: [50], 3: [40, 30] }, even: false },
   ticket: true,

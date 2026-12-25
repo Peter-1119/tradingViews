@@ -237,9 +237,11 @@ input {
   padding: 0 12px;
 }
 
+/* One above the other: the time axis is what a pattern is read along, so each chart keeps the full width. */
 .rp-charts {
   display: flex;
   flex: 1;
+  flex-direction: column;
   gap: 8px;
   min-width: 0;
   min-height: 0;
@@ -526,6 +528,10 @@ input {
   margin-left: auto;
 }
 
+.rp-field .rp-unit {
+  width: 58px;
+}
+
 .rp-report {
   position: fixed;
   inset: 0;
@@ -613,8 +619,3 @@ input {
   cursor: pointer;
 }
 
-@media (max-width: 860px) {
-  .rp-charts {
-    flex-direction: column;
-  }
-}
