@@ -69,6 +69,19 @@ export function daysBetween(from, to) {
   return { from: from ? at(from, 0) : 0, to: to ? at(to, 1) - 1 : Infinity };
 }
 
+/**
+ * A moment typed on the computer's clock, 'YYYY-MM-DDTHH:MM' as a
+ * datetime-local field gives it, as the start of a question: the 5m bar that
+ * closes then is the last one shown. Null for anything else.
+ */
+export function momentOf(text) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(text || ''));
+  if (!m) return null;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  const sec = new Date(y, mo - 1, d, h, mi).getTime() / 1000;
+  return Number.isFinite(sec) ? Math.floor(sec / STEP) * STEP : null;
+}
+
 /* ---------------------------------------------------------------- codes */
 
 /** An odd number's multiples mod 2^32 never collide, and its inverse undoes it. */

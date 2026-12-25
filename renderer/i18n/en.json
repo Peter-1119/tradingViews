@@ -1293,5 +1293,13 @@
   "顆": "coins",
   "用 U 或幣的數量下單；價格偽裝時，數量是用換算後的價格算的": "Size in U or in coins; with prices disguised, coins are counted at the disguised price",
   "約 {u} U": "about {u} U",
-  "約 {n} 顆": "about {n} coins"
+  "約 {n} 顆": "about {n} coins",
+  "從這個時間開始": "Start here",
+  "或指定日期時間": "Or pick a date and time",
+  "圖表會停在這個時間，從下一根開始播。日期是自己選的，下的單不列入成績。": "The charts stop at that moment and play on from the next candle. With the date your own choice, trades are not counted in the results.",
+  "先下載這個幣種的歷史": "Download this symbol first",
+  "先選日期和時間": "Pick a date and time first",
+  "{symbol} 的資料從 {from} 到 {to}": "{symbol} has history from {from} to {to}",
+  "自己選的時間，不列入成績": "A moment of your choosing: not counted",
+  "電腦的時間": "The computer's time"
 }

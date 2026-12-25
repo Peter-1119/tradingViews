@@ -191,6 +191,10 @@ input {
   width: 96px;
 }
 
+.rp-capital .rp-at {
+  width: 200px;
+}
+
 .rp-years {
   display: flex;
   flex-wrap: wrap;

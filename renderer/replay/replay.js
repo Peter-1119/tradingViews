@@ -134,7 +134,7 @@ class Replay {
     this.setup = new Setup({
       settings: this.settings,
       onChange: () => this.save(),
-      onStart: (code) => this.start(code),
+      onStart: (code, options) => this.start(code, options),
       onReport: () => this.report.show(),
       capital: () => capitalRow(this.record, (capital) => this.resetRecord(capital)),
     });
@@ -275,8 +275,8 @@ class Replay {
 
   /* --------------------------------------------------------- a question */
 
-  /** Start the question `code` names, or a random one for ''. */
-  async start(code) {
+  /** Start the question `code` names, or a random one for ''. `chosen`: its moment was picked by hand, so it is practice. */
+  async start(code, { chosen = false } = {}) {
     if (this.busy()) return false;
     this.pause();
     this.saveJournal();
@@ -300,7 +300,7 @@ class Replay {
     if (!raw.length) return fail(t('讀不到這一題的資料'));
     const name = encode(question, symbols);
     const scale = this.settings.hidePrice ? disguiseOf(raw, question.start) : null;
-    this.question = { ...question, code: name, raw, scale, oldest: source.range.from, revealed: false, seen: this.record.play(name), trades: [] };
+    this.question = { ...question, code: name, raw, scale, oldest: source.range.from, revealed: false, seen: this.record.play(name) || chosen, chosen, trades: [] };
     this.desk = new Desk(this.record.equity);
     this.ticket.load(this.desk);
     this.tape = new Tape(scale ? scaled(raw, scale) : raw, question.start);
@@ -375,6 +375,7 @@ class Replay {
       extra: {
         revealed: q.revealed,
         seen: q.seen,
+        chosen: q.chosen,
         peeked: tape.peeked,
         disguised: !!q.scale,
         dated: this.settings.showDate,
@@ -651,6 +652,7 @@ class Replay {
     this.ticket.root.hidden = !this.settings.ticket;
     let note = '';
     if (q.revealed) note = t('已經揭曉，不能再下單');
+    else if (q.chosen) note = t('自己選的時間，不列入成績');
     else if (q.seen) note = t('這一題看過了，不列入成績');
     else if (tape.peeked) note = t('後面的 K 棒已經看過，現在下的單不列入成績');
     this.ticket.render({ last: tape.price, off: q.revealed || tape.ended, note });

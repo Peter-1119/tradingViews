@@ -15,6 +15,8 @@ The symbol is hidden, and by default prices are rescaled to start at 1,000, so t
 
 Every question has a seven-character **code**. Enter it on the setup page to play the same stretch again, on another computer too (with that symbol downloaded).
 
+Or **pick a date and time**: under "Or pick a date and time", choose the symbol and a moment on the calendar (the computer's clock, in 5-minute steps), and press **Start here**. The charts stop at that moment and play on from the next candle, for going back over a stretch you want to study. With the date your own choice you may know what came next, so its trades are not counted in the results.
+
 ## Controls
 
 | Key | Does |

@@ -7,7 +7,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createRequire } from 'node:module';
 import { Tape, disguiseOf, scaled, joined, FIELDS, STEP } from '../renderer/replay/tape.js';
-import { pick, daysBetween, encode, decode, isOpenDay, MIN_LOOKBACK, AHEAD } from '../renderer/replay/question.js';
+import { momentOf, pick, daysBetween, encode, decode, isOpenDay, MIN_LOOKBACK, AHEAD } from '../renderer/replay/question.js';
 import { Desk, breakEven, FEES, sizeOf } from '../renderer/replay/desk.js';
 import { Record, summarize } from '../renderer/replay/record.js';
 import { Drawings, moved, reference } from '../renderer/replay/drawings.js';
@@ -696,6 +696,16 @@ await t('desk: placing, moving the stop and closing half go back without a trace
   desk.cancel();
   working();
   assert.equal(desk.order.limit, 99.8);
+});
+
+await t('question: a moment typed on the clock starts on the 5m bar that closes then, and its code brings it back', () => {
+  const start = momentOf('2024-03-15T18:17');
+  assert.equal(start, new Date(2024, 2, 15, 18, 15).getTime() / 1000);
+  assert.equal(start % STEP, 0);
+  assert.equal(momentOf(''), null);
+  assert.equal(momentOf('2024-03-15'), null);
+  const symbols = ['BTCUSDT', 'ETHUSDT'];
+  assert.deepEqual(decode(encode({ symbol: 'ETHUSDT', start }, symbols), symbols), { symbol: 'ETHUSDT', start });
 });
 
 /* --------------------------------------------------------- nested opens */
