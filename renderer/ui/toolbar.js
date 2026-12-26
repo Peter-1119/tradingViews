@@ -26,6 +26,7 @@ import { el } from '../util.js';
 import { anchorLabel } from '../sessions.js';
 import { t } from '../i18n.js';
 import { FIB_CHOICES } from '../fib-primitive.js';
+import { nestedStyleEditor } from '../nested-style.js';
 
 /** 14x14 viewBox, 1.5px stroke -- legible at the size the card can spare. */
 const ICONS = {
@@ -160,6 +161,9 @@ export const NESTED_MENU = Object.freeze([
   { heading: t('還沒收的線畫到哪裡') },
   { value: 'mode:full', group: 'mode', label: t('畫到上一級收盤（整段）'), title: t('1H 開盤直接畫到 4H 收盤，看得到整段範圍') },
   { value: 'mode:live', group: 'mode', label: t('只畫到現在（隨時間延伸）'), title: t('線只畫到目前這根 K 棒，隨時間往右長，不擋住右邊的空白和繪圖') },
+  { heading: t('顏色和粗細（所有卡片和復盤共用）') },
+  // Built in place, with the class names of the menu it is in.
+  { custom: (cls) => nestedStyleEditor(cls) },
 ]);
 
 export const TOOLS = [
@@ -679,6 +683,7 @@ export class Toolbar {
       { hidden: true },
       back.concat(tool.menu.map((option) => {
         if (option.heading) return el('div.card__rail-menu-heading', { text: option.heading });
+        if (option.custom) return option.custom('card__rail-menu-style');
         // Several to switch on and off at once: a row of chips that keeps the
         // menu open, values `${group}:${chip}`.
         if (option.chips) {
@@ -717,7 +722,7 @@ export class Toolbar {
     );
     const refresh = () => {
       for (const option of tool.menu) {
-        if (option.heading) continue;
+        if (option.heading || option.custom) continue;
         if (typeof option.label === 'function') items.get(option.value).textContent = option.label();
       }
     };

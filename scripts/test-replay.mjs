@@ -13,6 +13,7 @@ import { Record, summarize } from '../renderer/replay/record.js';
 import { Drawings, moved, reference } from '../renderer/replay/drawings.js';
 import { History } from '../renderer/replay/history.js';
 import { nestedOpens, NestedOpensPrimitive } from '../renderer/nested-opens-primitive.js';
+import { cleanNestedStyle } from '../renderer/nested-style.js';
 import { Journal, episodes, partsOf, snapsOf, nearby, tagsOf } from '../renderer/replay/journal.js';
 import { hiddenDates, openPrices, opensBetween, marketsOpen, newYorkTime, sessionAt } from '../renderer/replay/clock.js';
 
@@ -744,20 +745,49 @@ await t('nested opens: another symbol over the same times gets its own lines; li
   prim.setEnabled(true);
   prim.updateAllViews();
   const fourH = () => prim.lines.filter((l) => l.width === 2).map((l) => [l.y, l.x0, l.x1]);
-  assert.deepEqual(fourH(), [[104, 35, 235], [100, -5, 235]]);
+  assert.deepEqual(fourH(), [[100, -5, 235], [104, 35, 235]]);
   // Same length, same times, another coin: a new array, not the cached lines.
   card.bars = make(5000);
   prim.updateAllViews();
-  assert.deepEqual(fourH(), [[5004, 35, 235], [5000, -5, 235]]);
+  assert.deepEqual(fourH(), [[5000, -5, 235], [5004, 35, 235]]);
   // Live: to the close of the last candle (index 5, so x = 55), not to the day's close.
   prim.setEnabled(true, 'live');
   prim.updateAllViews();
-  assert.deepEqual(fourH(), [[5004, 35, 55], [5000, -5, 55]]);
+  assert.deepEqual(fourH(), [[5000, -5, 55], [5004, 35, 55]]);
   // A line whose period has closed is drawn whole either way.
   card.bars = Array.from({ length: 30 }, (_, i) => ({ time: t0 + i * H, open: 1 + i }));
   prim.updateAllViews();
   const first = prim.lines.find((l) => l.width === 2 && l.y === 1);
   assert.deepEqual([first.x0, first.x1], [-5, 235]);
+});
+
+await t('nested opens: the longer periods drawn last, on top; each level in its chosen colour and width', () => {
+  const H = 3600;
+  const t0 = Date.UTC(2024, 2, 18) / 1000; // a Monday, 00:00 UTC
+  // 15m candles over a whole day: 1H, 4H and 1D lines all at the same prices.
+  const card = {
+    bars: Array.from({ length: 96 }, (_, i) => ({ time: t0 + i * 900, open: 100 })),
+    secondsPerBar: () => 900,
+    chart: { timeScale: () => ({ getVisibleLogicalRange: () => ({ from: 0, to: 96 }) }) },
+    logicalFromTime: (time) => (time - t0) / 900,
+    logicalToX: (logical) => logical * 4,
+    priceToY: (price) => price,
+  };
+  const prim = new NestedOpensPrimitive(card);
+  prim.setEnabled(true);
+  prim.updateAllViews();
+  const order = prim.lines.map((l) => l.width);
+  const last = (w) => order.lastIndexOf(w);
+  const first = (w) => order.indexOf(w);
+  assert.ok(last(1.25) < first(2) && last(2) < first(2.5), `drawn ${order.join(',')}`);
+  prim.setStyle(cleanNestedStyle({ '1H': { color: '#123456', width: 0.5 }, '4H': { color: 'red', width: 7 } }));
+  prim.updateAllViews();
+  const of = (y) => prim.lines.filter((l) => l.width === y).length;
+  assert.ok(prim.lines.some((l) => l.color === '#123456' && l.width === 0.5));
+  // A colour or width it cannot take is left at the default.
+  assert.ok(prim.lines.some((l) => l.color === '#ff8a00' && l.width === 2));
+  assert.equal(of(7), 0);
+  assert.deepEqual(cleanNestedStyle(null)['1D'], { color: '#2f7bff', width: 2.5 });
 });
 
 /* -------------------------------------------------------------- journal */

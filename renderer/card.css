@@ -2063,3 +2063,43 @@ button {
 .card[data-compact='mini'] .card__change {
   display: none;
 }
+
+/* The nested opens' colours and widths, in their menu. */
+.card__rail-menu-style {
+  display: grid;
+  gap: 4px;
+  padding: 2px 6px 6px;
+}
+.card__rail-menu-style-row {
+  display: grid;
+  grid-template-columns: 24px 30px 1fr;
+  align-items: center;
+  gap: 6px;
+  color: #cbd5e1;
+  font-size: 11px;
+}
+.card__rail-menu-style input[type='color'] {
+  width: 30px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+.card__rail-menu-style select,
+.card__rail-menu-style button {
+  height: 20px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 4px;
+  background: #111827;
+  color: #cbd5e1;
+  font-size: 11px;
+}
+.card__rail-menu-style button {
+  margin-top: 2px;
+  cursor: pointer;
+}
+.card__rail-menu-style button:hover {
+  background: #1f2937;
+}

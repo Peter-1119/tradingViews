@@ -6,6 +6,7 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
+- **Colours and widths for the nested opens**: each of 1H, 4H and daily, down to 0.5 px, shared by every card and the bar replay. The stacking is fixed too: the 1H lines had been drawn over the 4H and daily ones; the longer periods are now on top.
 - A **30m** interval: on the cards, in the interval menu, the wheel and Alt+Left / Alt+Right; and in the bar replay, on key `3`, with 1h, 4h and 1d moving to `4`–`6`.
 - **A date and time of your choosing in the bar replay**: pick the symbol and the moment, and the charts stop there and play on; its trades are not counted in the results.
 - The bar replay's two charts are now one above the other, each with the full width of time; market or limit is remembered from the last order; and the size can be given in coins.

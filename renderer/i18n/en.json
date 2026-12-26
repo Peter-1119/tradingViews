@@ -1303,5 +1303,9 @@
   "自己選的時間，不列入成績": "A moment of your choosing: not counted",
   "電腦的時間": "The computer's time",
   "30 分": "30m",
-  "30分K": "30m bars"
+  "30分K": "30m bars",
+  "{id} 線的顏色": "Colour of the {id} lines",
+  "{id} 線的粗細": "Width of the {id} lines",
+  "恢復預設顏色和粗細": "Back to the default colours and widths",
+  "顏色和粗細（所有卡片和復盤共用）": "Colours and widths (for every card and the replay)"
 }

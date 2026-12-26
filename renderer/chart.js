@@ -19,6 +19,7 @@ import {
 } from './vendor/lightweight-charts.mjs';
 import { HtfPrimitive } from './htf-primitive.js';
 import { NestedOpensPrimitive } from './nested-opens-primitive.js';
+import { loadNestedStyle, onNestedStyle } from './nested-style.js';
 import { VolumeProfilePrimitive } from './vp-primitive.js';
 import { FootprintPrimitive } from './footprint-primitive.js';
 import { VRangePrimitive } from './vrange-primitive.js';
@@ -428,6 +429,9 @@ export class CardChart {
     this.htf = new HtfPrimitive(this);
     this.htf.setColors(this.colors);
     this.nestedOpens = new NestedOpensPrimitive(this);
+    // One choice of colours and widths for every chart, here or in another window.
+    this.nestedOpens.setStyle(loadNestedStyle());
+    this.offNestedStyle = onNestedStyle(() => this.nestedOpens.setStyle(loadNestedStyle()));
     this.squeezeBands = new SqueezeBandsPrimitive(this);
     this.vp = new VolumeProfilePrimitive(this);
     /** Per-price taker sells and buys inside each candle; off until given a book. */
@@ -1934,6 +1938,7 @@ export class CardChart {
   }
 
   destroy() {
+    this.offNestedStyle();
     this.container.removeEventListener('wheel', this.onWheel, { capture: true });
     this.viewportListeners.clear();
     this.levels.clear();

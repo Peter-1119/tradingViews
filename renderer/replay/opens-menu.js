@@ -122,7 +122,11 @@ export class NestedMenu extends Drop {
   render() {
     const { nested, nestedMode } = this.layers;
     this.box.replaceChildren(
-      ...NESTED_MENU.map((x) => (x.heading ? el('p.rp-dim', { text: x.heading }) : this.item(x, nested && x.value === `mode:${nestedMode}`)))
+      ...NESTED_MENU.map((x) => {
+        if (x.heading) return el('p.rp-dim', { text: x.heading });
+        if (x.custom) return x.custom('rp-nested-style');
+        return this.item(x, nested && x.value === `mode:${nestedMode}`);
+      })
     );
   }
 }

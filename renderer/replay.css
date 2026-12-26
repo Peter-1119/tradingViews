@@ -623,3 +623,35 @@ input {
   cursor: pointer;
 }
 
+
+/* The nested opens' colours and widths, under the ▾. */
+.rp-nested-style {
+  display: grid;
+  gap: 6px;
+}
+.rp-nested-style-row {
+  display: grid;
+  grid-template-columns: 30px 40px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.rp-nested-style input[type='color'] {
+  width: 40px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+.rp-nested-style select,
+.rp-nested-style button {
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0f1622;
+  color: inherit;
+}
+.rp-nested-style button {
+  cursor: pointer;
+}

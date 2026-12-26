@@ -23,12 +23,13 @@ const WEEK = 7 * DAY;
 /** 1970-01-05, the first Monday: weeks are counted from it. */
 const MONDAY = 4 * DAY;
 
-/**
- * Shortest first; `until` is when the period above it ends. Bright and thicker
- * as the period gets longer, apart from the opens' teal, violet and pink.
- */
 export const NESTED_MODES = Object.freeze(['full', 'live']);
 
+/**
+ * Shortest first; `until` is when the period above it ends. Bright and thicker
+ * as the period gets longer, apart from the opens' teal, violet and pink: the
+ * defaults, which nested-style.js lets each level change.
+ */
 export const NESTED = Object.freeze([
   { id: '1H', sec: HOUR, until: (t) => (Math.floor(t / (4 * HOUR)) + 1) * 4 * HOUR, color: '#e5e7eb', width: 1.25 },
   { id: '4H', sec: 4 * HOUR, until: (t) => (Math.floor(t / DAY) + 1) * DAY, color: '#ff8a00', width: 2 },
@@ -107,8 +108,12 @@ class LineRenderer {
     target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
       ctx.save();
       for (const l of lines) {
-        const width = Math.max(1, Math.round(l.width * hr));
+        // Under a device pixel, a pixel at that share of the colour: a thin
+        // line rather than a blurred one.
+        const exact = l.width * hr;
+        const width = Math.max(1, Math.round(exact));
         const y = Math.round(l.y * vr) + (width % 2 ? 0.5 : 0);
+        ctx.globalAlpha = Math.min(1, exact);
         ctx.strokeStyle = l.color;
         ctx.lineWidth = width;
         ctx.beginPath();
@@ -143,6 +148,8 @@ export class NestedOpensPrimitive {
     this.enabled = false;
     this.mode = 'full';
     this.lines = [];
+    /** {[level id]: {color, width}}; null for NESTED's own. */
+    this.style = null;
     this.requestUpdate = null;
     /** The opens worked out, and from which candles. */
     this.cache = { bars: null, key: '', opens: [] };
@@ -173,6 +180,11 @@ export class NestedOpensPrimitive {
     if (this.requestUpdate) this.requestUpdate();
   }
 
+  setStyle(style) {
+    this.style = style;
+    if (this.requestUpdate) this.requestUpdate();
+  }
+
   /**
    * The opens, again only when a candle has been added or the history has
    * changed. The array itself is part of the key: another symbol's history
@@ -193,7 +205,7 @@ export class NestedOpensPrimitive {
     const card = this.card;
     const range = card.chart.timeScale().getVisibleLogicalRange();
     if (!range) return [];
-    const colors = Object.fromEntries(NESTED.map((l) => [l.id, l]));
+    const colors = Object.fromEntries(NESTED.map((l) => [l.id, (this.style && this.style[l.id]) || l]));
     // Only those whose longer candle has not closed are named: the rest are history.
     const now = card.bars[card.bars.length - 1].time;
     // In 'live', no further than the close of the candle now forming.
@@ -211,7 +223,8 @@ export class NestedOpensPrimitive {
       const { color, width } = colors[o.level];
       out.push({ x0, x1, y, color, width, tag: o.to > now && x1 - x0 >= TAG_MIN_PX ? o.level : '' });
     }
-    // The longer periods on top.
-    return out.reverse();
+    // Drawn in order, so the longer periods, which come last, end on top:
+    // a 4h line is never hidden under an hour's at the same price.
+    return out;
   }
 }

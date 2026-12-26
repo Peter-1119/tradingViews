@@ -43,6 +43,10 @@ Right-click the row (or click its ⋯) to choose how far the lines still in play
 
 Lines whose period has closed are drawn whole either way. The bar replay has the same choice, on the ▾ beside its button.
 
+**Colours and widths**, lower in the same menu, gives the 1H, 4H and daily lines each a colour and a width (0.5–4 px; under 1 px is drawn as a fainter hairline), with **Back to the default colours and widths** beside them. The choice is shared by every card and the bar replay, and applies in every window at once.
+
+The longer periods are drawn over the shorter: where a 4H and a 1H line meet at one price, the 4H one shows.
+
 ## Highs and lows
 
 The toolbar icon with **two dashed lines, one above the other**: **Previous** (the previous day's, week's and month's high and low, dashed), **Current to date** (dotted, following live prices), or both. Lines start at the bar that set the high or low and use the same day boundary as the opens. The settings panel picks the boundary and which of daily, weekly and monthly highs and lows to draw (the opens are picked on their own, above).
