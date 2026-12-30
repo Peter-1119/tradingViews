@@ -6,10 +6,10 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
-- **A limit order's stop now goes on Binance with the order**: it used to be sent only once TapeCard saw the fill, so a fill with the app closed or the computer asleep had no stop, and a fast drop left a second or two without one. With no position open, the stop is now sent along with the limit order, works with TapeCard closed and covers a part fill; the chart labels it "Stop · on Binance". The take profit still goes on at the fill. Cancelling the order cancels its stop.
+- **A limit order's stop now goes on Binance with the order**: it used to be sent only once TapeCard saw the fill, so a fill with the app closed or the computer asleep had no stop, and a fast drop left a second or two without one. With no position open, the stop is now sent along with the limit order (reduce-only for the order's quantity, becoming a close-position stop once it fills) and works with TapeCard closed; the chart labels it "Stop · on Binance". The take profit still goes on at the fill. Cancelling the order cancels its stop.
 - **A choice of trigger and price protection for TP/SL** (Settings → Trading): the default is now the **last price**, as in the Binance app; it was the mark price, so a wick through a stop might not set it off. Price protection is off by default. Applies to TP/SL placed from then on.
 - **A stop that cannot be placed is now an alarm**: price already past it after the fill, say. The card and a desktop notification say "stop not placed"; it used to be one line of error. Nothing is closed for you.
-- Paper account: a limit fill and a stop reached in the same moment are taken in that order, so the stop no longer expires first and leaves the position without one.
+- Paper account: like Binance, a close-position conditional order is refused with no position open, and reduce-only ones are supported. A limit fill and a stop reached in the same moment are taken in that order, so the stop no longer expires first and leaves the position without one.
 
 - **Colours and widths for the nested opens**: each of 1H, 4H and daily, down to 0.5 px, shared by every card and the bar replay. The stacking is fixed too: the 1H lines had been drawn over the 4H and daily ones; the longer periods are now on top.
 - A **30m** interval: on the cards, in the interval menu, the wheel and Alt+Left / Alt+Right; and in the bar replay, on key `3`, with 1h, 4h and 1d moving to `4`–`6`.

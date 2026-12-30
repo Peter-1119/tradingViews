@@ -521,6 +521,7 @@ async function settlePending(symbol, snap) {
     const armed = !!p.slAlgo && snap.algos.some((a) => a.id === p.slAlgo);
     if (filled && snap.position) {
       await placeTpsl(symbol, snap.position.amt > 0 ? 'long' : 'short', { tp: p.tp, sl: armed ? undefined : p.sl });
+      if (armed) await upgradeStop(symbol, p.slAlgo);
       queueRefresh(symbol, 300);
     } else if (armed) {
       // Cancelled or expired unfilled -- in the Binance app too, or while this
@@ -532,15 +533,21 @@ async function settlePending(symbol, snap) {
 
 /* ------------------------------------------ a limit entry's stop, on Binance */
 
-/** A close-position TP or SL as Binance takes it, on the trigger the settings choose. */
-function stopOrder(symbol, kind, closeSide, trigger) {
+/**
+ * A TP or SL as Binance takes it, on the trigger the settings choose: closing
+ * the whole position, or -- given `qty` -- reduce-only for that much, which
+ * is what Binance accepts before there is a position (close-position is
+ * refused then, -4509). Reduce-only can never open a position: with nothing
+ * to reduce when it triggers, it does nothing.
+ */
+function stopOrder(symbol, kind, closeSide, trigger, qty = null) {
   const cfg = config();
   return {
     symbol,
     side: closeSide,
     type: kind === 'tp' ? 'TAKE_PROFIT_MARKET' : 'STOP_MARKET',
     triggerPrice: rules.roundPrice(Number(trigger), rulesFor(symbol)),
-    closePosition: 'true',
+    ...(qty ? { quantity: String(qty), reduceOnly: 'true' } : { closePosition: 'true' }),
     workingType: cfg.stopTrigger,
     priceProtect: cfg.priceProtect ? 'true' : 'false',
     clientAlgoId: `sc_${kind}_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
@@ -557,20 +564,21 @@ async function isFlat(symbol) {
  * A limit entry's stop, put on Binance with the order instead of after it
  * fills, so it is there whether this app is open or not. The Binance API has
  * no order that arms a stop on another order's fill (the app's own TP/SL on
- * a limit order is not in the API), so this is a close-position STOP_MARKET
- * on the side that closes the position the entry opens. Price has to trade
- * through the entry before it can reach the stop, so by the time the stop
- * triggers, the position is there; and closing the whole position, it covers
- * a part fill as well as a full one.
+ * a limit order is not in the API), and refuses a close-position stop with
+ * no position (-4509), so this is a reduce-only STOP_MARKET for the entry's
+ * quantity, on the side that closes the position the entry opens. Price has
+ * to trade through the entry before it can reach the stop, so by the time the
+ * stop triggers, the position is there. Once the entry is done it becomes a
+ * close-position stop (upgradeStop).
  *
  * Only from flat (the caller checks): on top of a position it would put this
  * stop on that position before the entry had filled. Returns the stop's id,
  * or null -- the stop then goes on at the fill, as before, and a notice says
  * why.
  */
-async function armStop(symbol, entrySide, sl) {
+async function armStop(symbol, entrySide, sl, qty) {
   try {
-    const res = await state.client.newAlgoOrder(stopOrder(symbol, 'sl', entrySide === 'BUY' ? 'SELL' : 'BUY', sl));
+    const res = await state.client.newAlgoOrder(stopOrder(symbol, 'sl', entrySide === 'BUY' ? 'SELL' : 'BUY', sl, qty));
     return String(res.algoId);
   } catch (err) {
     notice(
@@ -582,6 +590,28 @@ async function armStop(symbol, entrySide, sl) {
     );
     return null;
   }
+}
+
+/**
+ * The entry is done and there is a position: its reduce-only stop (sized for
+ * the entry, which a part fill or a later add no longer matches) becomes the
+ * position's close-position stop at the same price. The new one goes on
+ * before the old comes off, so there is never a moment without one; if it is
+ * refused, the reduce-only stop stays. Waits while another part of a split
+ * order still shares it.
+ */
+async function upgradeStop(symbol, algoId) {
+  if (pendingFor(symbol).some((p) => p.slAlgo === algoId)) return;
+  const open = await state.client.openAlgoOrders(symbol).catch(() => []);
+  const old = (Array.isArray(open) ? open : (open && open.orders) || []).map(classifyAlgo).find((a) => a.id === algoId);
+  if (!old || old.closePosition) return;
+  try {
+    await state.client.newAlgoOrder(stopOrder(symbol, 'sl', old.side, old.trigger));
+  } catch (err) {
+    console.warn(`[trading] stop upgrade ${symbol} failed: ${friendly(err)}`);
+    return;
+  }
+  await state.client.cancelAlgoOrder(algoId).catch(() => {});
 }
 
 /**
@@ -763,7 +793,7 @@ async function settleSplitReversal(symbol, p, order) {
       newClientOrderId: `sc_rev_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
     });
     if (p.tp || p.sl) {
-      const slAlgo = p.sl ? await armStop(symbol, side, p.sl) : null;
+      const slAlgo = p.sl ? await armStop(symbol, side, p.sl, qty) : null;
       setPending(String(open.orderId), { symbol, tp: p.tp, sl: p.sl, slAlgo, at: Date.now() });
     }
     notice(
@@ -1188,7 +1218,7 @@ async function placeOrder(req) {
           throw partial;
         }
         placed.push(order);
-        if (placed.length === 1 && armWanted) slAlgo = await armStop(symbol, p.side, req.sl);
+        if (placed.length === 1 && armWanted) slAlgo = await armStop(symbol, p.side, req.sl, p.qty);
         if (hasBracket) setPending(String(order.orderId), { symbol, tp: req.tp || null, sl: req.sl || null, slAlgo, at: Date.now() });
       }
       notice(
@@ -1208,7 +1238,7 @@ async function placeOrder(req) {
         await placeTpsl(symbol, p.side === 'BUY' ? 'long' : 'short', { tp: req.tp, sl: req.sl });
       }
     } else {
-      if (armWanted) slAlgo = await armStop(symbol, p.side, req.sl);
+      if (armWanted) slAlgo = await armStop(symbol, p.side, req.sl, p.qty);
       notice('info', t('{symbol} 限價{side} {qty} @ {price} 已掛單', { symbol, side, qty: p.qty, price: p.price }) + armedNote(), symbol);
       if (hasBracket) {
         setPending(String(order.orderId), { symbol, tp: req.tp || null, sl: req.sl || null, slAlgo, at: Date.now() });
@@ -1373,7 +1403,12 @@ async function updatePending(req) {
   if (req.sl !== undefined && record.slAlgo) {
     // The stored price follows the stop on Binance only once it has moved.
     setPending(id, { ...next, sl: record.sl });
-    await rearmStop(symbol, order.side, record.slAlgo, next.sl);
+    // A fresh stop, if the old one is gone, covers every order still sharing it.
+    const pend = config().pending[state.env] || {};
+    const left = ((await state.client.openOrders(symbol)) || [])
+      .filter((o) => pend[String(o.orderId)] && pend[String(o.orderId)].slAlgo === record.slAlgo)
+      .reduce((sum, o) => sum + Number(o.origQty) - Number(o.executedQty), 0);
+    await rearmStop(symbol, order.side, record.slAlgo, next.sl, rules.roundQty(left, r));
   } else setPending(id, next);
   queueRefresh(symbol, 50);
   return { ok: true };
@@ -1392,22 +1427,23 @@ function repointStop(oldId, patch) {
  * it was if the new price is refused, rather than leave the entry without one.
  * Already gone (cancelled in the Binance app, say): placed afresh if still flat.
  */
-async function rearmStop(symbol, entrySide, oldId, price) {
+async function rearmStop(symbol, entrySide, oldId, price, qty) {
   const closeSide = entrySide === 'BUY' ? 'SELL' : 'BUY';
   const open = await state.client.openAlgoOrders(symbol).catch(() => []);
   const old = (Array.isArray(open) ? open : (open && open.orders) || []).map(classifyAlgo).find((a) => a.id === oldId);
   if (!old) {
-    const fresh = (await isFlat(symbol).catch(() => false)) ? await armStop(symbol, entrySide, price) : null;
+    const fresh = (await isFlat(symbol).catch(() => false)) ? await armStop(symbol, entrySide, price, qty) : null;
     repointStop(oldId, { sl: price, slAlgo: fresh });
     return;
   }
   await state.client.cancelAlgoOrder(oldId).catch(() => {});
+  const size = old.closePosition ? null : old.qty;
   try {
-    const res = await state.client.newAlgoOrder(stopOrder(symbol, 'sl', closeSide, price));
+    const res = await state.client.newAlgoOrder(stopOrder(symbol, 'sl', closeSide, price, size));
     repointStop(oldId, { sl: price, slAlgo: String(res.algoId) });
   } catch (err) {
     try {
-      const back = await state.client.newAlgoOrder(stopOrder(symbol, 'sl', closeSide, old.trigger));
+      const back = await state.client.newAlgoOrder(stopOrder(symbol, 'sl', closeSide, old.trigger, size));
       repointStop(oldId, { slAlgo: String(back.algoId) });
     } catch {
       repointStop(oldId, { slAlgo: null });

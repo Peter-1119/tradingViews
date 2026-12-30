@@ -406,12 +406,19 @@ const client = {
       side: p.side,
       orderType: p.type,
       triggerPrice: String(p.triggerPrice),
-      quantity: '0',
-      closePosition: true,
+      // Close-position, or reduce-only for a quantity (a stop put on before
+      // the entry fills: Binance refuses close-position with no position).
+      quantity: p.closePosition === 'true' ? '0' : String(p.quantity || '0'),
+      closePosition: p.closePosition === 'true',
+      reduceOnly: p.closePosition !== 'true',
       time: Date.now(),
     };
     if (triggered(algo, mark)) throw fail(-2021, 'Order would immediately trigger.');
-    if (acct().algos.some((a) => a.symbol === symbol && a.side === algo.side && a.orderType === algo.orderType)) {
+    const pos = acct().positions[symbol];
+    if (algo.closePosition && !(pos && (algo.side === 'SELL') === pos.amt > 0)) {
+      throw fail(-4509, 'Time in Force (TIF) GTE can only be used with open positions.');
+    }
+    if (algo.closePosition && acct().algos.some((a) => a.symbol === symbol && a.closePosition && a.side === algo.side && a.orderType === algo.orderType)) {
       throw fail(-4130, 'An open stop or take profit order with GTE and closePosition in the direction is existing.');
     }
     acct().algos.push(algo);
@@ -548,6 +555,12 @@ async function tickSymbol(symbol, now) {
   for (const algo of due()) await fireAlgo(algo, null, now);
 }
 
+/** How much a TP/SL closes: the whole position, or its reduce-only quantity at most. */
+function algoQty(algo, pos) {
+  const all = Math.abs(pos.amt);
+  return algo.closePosition ? all : Math.min(all, Number(algo.quantity) || all);
+}
+
 /** Is there a position this close-position TP/SL would close? */
 function closesPosition(algo) {
   const pos = acct().positions[algo.symbol];
@@ -600,7 +613,7 @@ async function fireAlgo(algo, atPrice, time) {
     emit({ e: 'ALGO_UPDATE', o: { s: algo.symbol, X: 'EXPIRED', o: algo.orderType } });
     return;
   }
-  const qty = Math.abs(pos.amt);
+  const qty = algoQty(algo, pos);
   let price = atPrice;
   if (!(price > 0)) {
     try {
@@ -750,7 +763,7 @@ function fireAlgoSync(algo, price, time) {
   E.applyFill(a, {
     symbol: algo.symbol,
     side: algo.side,
-    qty: Math.abs(pos.amt),
+    qty: algoQty(algo, pos),
     price,
     liquidity: 'taker',
     reason: algo.orderType.startsWith('TAKE_PROFIT') ? 'tp' : 'sl',
