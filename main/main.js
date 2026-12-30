@@ -832,6 +832,7 @@ tradingHandle('trading:leverage', (_e, { symbol }) => trading.getLeverage(symbol
 tradingHandle('trading:set-leverage', (_e, { symbol, leverage }) => trading.setSymbolLeverage(symbol, leverage));
 tradingHandle('trading:one-way', () => trading.setOneWay());
 tradingHandle('trading:default-notional', (_e, { value }) => trading.setDefaultNotional(value));
+tradingHandle('trading:stop-options', (_e, opts) => trading.setStopOptions(opts || {}));
 tradingHandle('paper:reset', (_e, { capital, makerFee, takerFee }) => trading.paperReset(capital, { makerFee, takerFee }));
 tradingHandle('paper:fees', (_e, { makerFee, takerFee }) => trading.paperSetFees({ makerFee, takerFee }));
 tradingHandle('paper:journal', () => paper.journal());

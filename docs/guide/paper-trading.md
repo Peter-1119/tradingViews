@@ -25,7 +25,7 @@ As close to reality as possible, erring conservative:
 | Fees | Notional of each fill × rate. **A resting limit order that fills is maker**; market orders, triggered TP / SL and limit orders that fill as soon as they're sent are **taker** |
 | Slippage | Market orders and TP / SL **eat through Binance's real order book** (top 50 levels) level by level for their average price: the bigger the order and the thinner the coin, the more slippage |
 | Limit fills | A real trade has to **cross** the limit price. Merely touching it doesn't count, since in reality you would be waiting in the queue and might not be filled |
-| TP / SL | Triggered by the **mark price**, as live, then closed at market against the book |
+| TP / SL | Triggered by the **mark price** (whichever trigger the settings choose, and with no price protection), then closed at market against the book. A stop placed with a limit order is judged only after that moment's limit fills |
 | Funding | At each settlement, paid or received at Binance's published rate × mark price: when the rate is positive, longs pay and shorts receive |
 | Liquidation | Cross margin: when balance + unrealized PnL ≤ maintenance margin, every position is liquidated at the mark price and the remaining maintenance margin is taken as the fee. The balance never goes negative |
 | Leverage brackets | Without an API key the per-symbol brackets can't be read, so every symbol uses BTCUSDT's (max 125x) |

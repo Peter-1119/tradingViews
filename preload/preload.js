@@ -166,6 +166,7 @@ const api = {
     setLeverage: (symbol, leverage) => ipcRenderer.invoke('trading:set-leverage', { symbol, leverage }),
     setOneWay: () => ipcRenderer.invoke('trading:one-way'),
     setDefaultNotional: (value) => ipcRenderer.invoke('trading:default-notional', { value }),
+    setStopOptions: (opts) => ipcRenderer.invoke('trading:stop-options', opts),
     paperReset: (capital, makerFee, takerFee) => ipcRenderer.invoke('paper:reset', { capital, makerFee, takerFee }),
     paperFees: (makerFee, takerFee) => ipcRenderer.invoke('paper:fees', { makerFee, takerFee }),
     paperJournal: () => ipcRenderer.invoke('paper:journal'),

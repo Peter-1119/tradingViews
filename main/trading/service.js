@@ -45,7 +45,17 @@ const ACCOUNT_MS = 10000;
 const LEVERAGE_MIN = 1;
 const LEVERAGE_MAX = 125;
 
-const DEFAULT_CONFIG = Object.freeze({ env: 'testnet', leverage: 10, liveConfirmed: false, pending: {}, defaultNotional: null });
+const DEFAULT_CONFIG = Object.freeze({
+  env: 'testnet',
+  leverage: 10,
+  liveConfirmed: false,
+  pending: {},
+  defaultNotional: null,
+  stopTrigger: 'CONTRACT_PRICE',
+  priceProtect: false,
+});
+/** What a TP/SL watches: the last trade (as the Binance app does by default) or the mark. */
+const STOP_TRIGGERS = ['CONTRACT_PRICE', 'MARK_PRICE'];
 
 /* ------------------------------------------------------------------ state */
 
@@ -79,6 +89,8 @@ function config() {
     pending: raw.pending && typeof raw.pending === 'object' ? raw.pending : {},
     // USDT the order ticket opens with, every symbol alike; null for none.
     defaultNotional: Number(raw.defaultNotional) > 0 ? Number(raw.defaultNotional) : null,
+    stopTrigger: STOP_TRIGGERS.includes(raw.stopTrigger) ? raw.stopTrigger : DEFAULT_CONFIG.stopTrigger,
+    priceProtect: raw.priceProtect === true,
   };
 }
 
@@ -188,6 +200,8 @@ function status() {
     leverage: cfg.leverage,
     liveConfirmed: cfg.liveConfirmed,
     defaultNotional: cfg.defaultNotional,
+    stopTrigger: cfg.stopTrigger,
+    priceProtect: cfg.priceProtect,
     keys: { paper: { configured: true, keyTail: '', type: 'paper' }, testnet: vault.describe('testnet'), live: vault.describe('live') },
     paper: cfg.env === 'paper' ? paperBrief() : null,
     connection: state.connection,
@@ -467,7 +481,7 @@ function pendingFor(symbol) {
   const pending = config().pending[state.env] || {};
   return Object.entries(pending)
     .filter(([, p]) => p.symbol === symbol)
-    .map(([orderId, p]) => ({ orderId, tp: p.tp, sl: p.sl, reverse: p.reverse || null }));
+    .map(([orderId, p]) => ({ orderId, tp: p.tp, sl: p.sl, slAlgo: p.slAlgo || null, reverse: p.reverse || null }));
 }
 
 function setPending(orderId, value) {
@@ -503,11 +517,104 @@ async function settlePending(symbol, snap) {
       else if (filled && snap.position) await settleReversal(symbol, snap, p);
       continue;
     }
+    // A stop put on Binance with the order (armStop) is already there.
+    const armed = !!p.slAlgo && snap.algos.some((a) => a.id === p.slAlgo);
     if (filled && snap.position) {
-      await placeTpsl(symbol, snap.position.amt > 0 ? 'long' : 'short', { tp: p.tp, sl: p.sl });
+      await placeTpsl(symbol, snap.position.amt > 0 ? 'long' : 'short', { tp: p.tp, sl: armed ? undefined : p.sl });
       queueRefresh(symbol, 300);
+    } else if (armed) {
+      // Cancelled or expired unfilled -- in the Binance app too, or while this
+      // app was closed: its stop has nothing left to protect.
+      await releaseStop(symbol, p.slAlgo);
     }
   }
+}
+
+/* ------------------------------------------ a limit entry's stop, on Binance */
+
+/** A close-position TP or SL as Binance takes it, on the trigger the settings choose. */
+function stopOrder(symbol, kind, closeSide, trigger) {
+  const cfg = config();
+  return {
+    symbol,
+    side: closeSide,
+    type: kind === 'tp' ? 'TAKE_PROFIT_MARKET' : 'STOP_MARKET',
+    triggerPrice: rules.roundPrice(Number(trigger), rulesFor(symbol)),
+    closePosition: 'true',
+    workingType: cfg.stopTrigger,
+    priceProtect: cfg.priceProtect ? 'true' : 'false',
+    clientAlgoId: `sc_${kind}_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
+  };
+}
+
+/** Is there no position on the symbol, as the exchange has it now? */
+async function isFlat(symbol) {
+  const risk = await state.client.positionRisk(symbol);
+  return !(risk || []).some((x) => x.symbol === symbol && Number(x.positionAmt) !== 0);
+}
+
+/**
+ * A limit entry's stop, put on Binance with the order instead of after it
+ * fills, so it is there whether this app is open or not. The Binance API has
+ * no order that arms a stop on another order's fill (the app's own TP/SL on
+ * a limit order is not in the API), so this is a close-position STOP_MARKET
+ * on the side that closes the position the entry opens. Price has to trade
+ * through the entry before it can reach the stop, so by the time the stop
+ * triggers, the position is there; and closing the whole position, it covers
+ * a part fill as well as a full one.
+ *
+ * Only from flat (the caller checks): on top of a position it would put this
+ * stop on that position before the entry had filled. Returns the stop's id,
+ * or null -- the stop then goes on at the fill, as before, and a notice says
+ * why.
+ */
+async function armStop(symbol, entrySide, sl) {
+  try {
+    const res = await state.client.newAlgoOrder(stopOrder(symbol, 'sl', entrySide === 'BUY' ? 'SELL' : 'BUY', sl));
+    return String(res.algoId);
+  } catch (err) {
+    notice(
+      'warn',
+      err.code === -4130
+        ? t('{symbol} 已經有一張止損條件單，這筆限價單的止損改成成交後才設定（TapeCard 要開著）', { symbol })
+        : t('{symbol} 止損沒能先掛到幣安（{error}），改成成交後才設定（TapeCard 要開著）', { symbol, error: friendly(err) }),
+      symbol
+    );
+    return null;
+  }
+}
+
+/**
+ * The entry a stop was armed for is gone unfilled. The stop goes too -- unless
+ * another part of a split order still waits on it, or there is a position for
+ * it to protect (another part filled). Not knowing the position, it stays.
+ */
+async function releaseStop(symbol, algoId) {
+  if (pendingFor(symbol).some((p) => p.slAlgo === algoId)) return;
+  let flat;
+  try {
+    flat = await isFlat(symbol);
+  } catch {
+    return;
+  }
+  if (!flat) return;
+  try {
+    await state.client.cancelAlgoOrder(algoId);
+    notice('info', t('{symbol} 限價單已不在，預先掛在幣安的止損也一併取消', { symbol }), symbol);
+  } catch {
+    /* already gone */
+  }
+  queueRefresh(symbol, 200);
+}
+
+/** A position left without the stop it was meant to have: said loudly, on the card and the desktop. */
+function warnNoStop(symbol, sl, err) {
+  const text =
+    err && err.code === -2021
+      ? t('{symbol} 止損沒有掛上：價格已經越過止損價 {price}，這個倉位目前沒有止損。需要的話請按「平倉」', { symbol, price: sl })
+      : t('{symbol} 止損沒有掛上（{error}），這個倉位目前沒有止損。需要的話請按「平倉」', { symbol, error: friendly(err) });
+  notice('error', text, symbol);
+  if (fillListener) fillListener({ kind: 'nostop', symbol, price: sl, passed: !!err && err.code === -2021 });
 }
 
 /* -------------------------------------------------------------- reversals */
@@ -655,7 +762,10 @@ async function settleSplitReversal(symbol, p, order) {
       timeInForce: 'GTC',
       newClientOrderId: `sc_rev_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
     });
-    if (p.tp || p.sl) setPending(String(open.orderId), { symbol, tp: p.tp, sl: p.sl, at: Date.now() });
+    if (p.tp || p.sl) {
+      const slAlgo = p.sl ? await armStop(symbol, side, p.sl) : null;
+      setPending(String(open.orderId), { symbol, tp: p.tp, sl: p.sl, slAlgo, at: Date.now() });
+    }
     notice(
       'fill',
       t('{symbol} 反手第一步平倉已成交；第二步限價{side} {qty} @ {price} 已送出', {
@@ -1036,6 +1146,18 @@ async function placeOrder(req) {
 
     const side = reduceOnly ? (p.side === 'BUY' ? t('只減倉買入') : t('只減倉賣出')) : p.side === 'BUY' ? t('做多') : t('做空');
     const hasBracket = !reduceOnly && (req.tp || req.sl);
+    // A limit entry's stop goes on Binance with the order when there is no
+    // position yet (armStop); with one, it still waits for the fill.
+    const armWanted = !market && !reduceOnly && !!req.sl && (await isFlat(symbol).catch(() => false));
+    let slAlgo = null;
+    const armedNote = () =>
+      !market && req.sl && !reduceOnly
+        ? slAlgo
+          ? t('，止損 {price} 已掛在幣安', { price: rules.roundPrice(Number(req.sl), r) })
+          : armWanted
+            ? ''
+            : t('。已有倉位，止損會在成交後才設定（TapeCard 要開著）')
+        : '';
     const send = (quantity) => {
       const params = {
         symbol,
@@ -1066,11 +1188,12 @@ async function placeOrder(req) {
           throw partial;
         }
         placed.push(order);
-        if (hasBracket) setPending(String(order.orderId), { symbol, tp: req.tp || null, sl: req.sl || null, at: Date.now() });
+        if (placed.length === 1 && armWanted) slAlgo = await armStop(symbol, p.side, req.sl);
+        if (hasBracket) setPending(String(order.orderId), { symbol, tp: req.tp || null, sl: req.sl || null, slAlgo, at: Date.now() });
       }
       notice(
         'info',
-        t('{symbol} 限價{side} {qty} @ {price} 已掛單，拆成 {n} 筆', { symbol, side, qty: p.qty, price: p.price, n: placed.length }),
+        t('{symbol} 限價{side} {qty} @ {price} 已掛單，拆成 {n} 筆', { symbol, side, qty: p.qty, price: p.price, n: placed.length }) + armedNote(),
         symbol
       );
       queueRefresh(symbol, 200);
@@ -1085,9 +1208,10 @@ async function placeOrder(req) {
         await placeTpsl(symbol, p.side === 'BUY' ? 'long' : 'short', { tp: req.tp, sl: req.sl });
       }
     } else {
-      notice('info', t('{symbol} 限價{side} {qty} @ {price} 已掛單', { symbol, side, qty: p.qty, price: p.price }), symbol);
+      if (armWanted) slAlgo = await armStop(symbol, p.side, req.sl);
+      notice('info', t('{symbol} 限價{side} {qty} @ {price} 已掛單', { symbol, side, qty: p.qty, price: p.price }) + armedNote(), symbol);
       if (hasBracket) {
-        setPending(String(order.orderId), { symbol, tp: req.tp || null, sl: req.sl || null, at: Date.now() });
+        setPending(String(order.orderId), { symbol, tp: req.tp || null, sl: req.sl || null, slAlgo, at: Date.now() });
       }
     }
     queueRefresh(symbol, 200);
@@ -1105,20 +1229,19 @@ async function placeOrder(req) {
 }
 
 /**
- * Position TP/SL as close-position conditional orders, triggered by the mark
- * price (what liquidation uses too) with price protection. `undefined` leaves
- * a side alone; `null` removes it.
+ * Position TP/SL as close-position conditional orders, on the trigger price
+ * and price protection the settings choose (stopOrder). `undefined` leaves a
+ * side alone; `null` removes it.
  */
 async function placeTpsl(symbol, direction, { tp, sl }) {
-  const r = rulesFor(symbol);
   const closeSide = direction === 'long' ? 'SELL' : 'BUY';
   const existing = (await state.client.openAlgoOrders(symbol).catch(() => []))
     .filter((a) => !a.symbol || a.symbol === symbol)
     .map(classifyAlgo);
   const results = [];
-  for (const [kind, value, type] of [
-    ['tp', tp, 'TAKE_PROFIT_MARKET'],
-    ['sl', sl, 'STOP_MARKET'],
+  for (const [kind, value] of [
+    ['tp', tp],
+    ['sl', sl],
   ]) {
     if (value === undefined) continue;
     const label = kind === 'tp' ? t('止盈') : t('止損');
@@ -1130,17 +1253,7 @@ async function placeTpsl(symbol, direction, { tp, sl }) {
       await state.client.cancelAlgoOrder(a.id).catch(() => {});
     }
     if (value === null) continue;
-    const place = (trigger) =>
-      state.client.newAlgoOrder({
-        symbol,
-        side: closeSide,
-        type,
-        triggerPrice: rules.roundPrice(Number(trigger), r),
-        closePosition: 'true',
-        workingType: 'MARK_PRICE',
-        priceProtect: 'true',
-        clientAlgoId: `sc_${kind}_${randomUUID().replace(/-/g, '').slice(0, 20)}`,
-      });
+    const place = (trigger) => state.client.newAlgoOrder(stopOrder(symbol, kind, closeSide, trigger));
     try {
       await place(value);
       results.push(kind);
@@ -1150,7 +1263,11 @@ async function placeTpsl(symbol, direction, { tp, sl }) {
       // say) is the worst outcome on offer, so put the old one back.
       const previous = old[0] && old[0].trigger;
       if (!previous) {
-        notice('error', t('{label}設定失敗：{error}', { label, error: friendly(err) }), symbol);
+        // No stop at all now: not a line in the log but an alarm. Never a
+        // market close in its place -- the price may simply have been set
+        // wrong, and closing is one press of the close button away.
+        if (kind === 'sl') warnNoStop(symbol, value, err);
+        else notice('error', t('{label}設定失敗：{error}', { label, error: friendly(err) }), symbol);
         continue;
       }
       try {
@@ -1253,9 +1370,51 @@ async function updatePending(req) {
     if (wrong) throw new Error(kind === 'tp' ? t('止盈要放在委託價的獲利方向') : t('止損要放在委託價的虧損方向'));
     next[kind] = value;
   }
-  setPending(id, next);
+  if (req.sl !== undefined && record.slAlgo) {
+    // The stored price follows the stop on Binance only once it has moved.
+    setPending(id, { ...next, sl: record.sl });
+    await rearmStop(symbol, order.side, record.slAlgo, next.sl);
+  } else setPending(id, next);
   queueRefresh(symbol, 50);
   return { ok: true };
+}
+
+/** Every waiting entry sharing a stop (the parts of a split order) gets the change. */
+function repointStop(oldId, patch) {
+  for (const [oid, p] of Object.entries(config().pending[state.env] || {})) {
+    if (p.slAlgo === oldId) setPending(oid, { ...p, ...patch });
+  }
+}
+
+/**
+ * An entry's stop on Binance dragged to a new price: Binance cannot amend a
+ * conditional order, so it is cancelled and placed again -- and put back where
+ * it was if the new price is refused, rather than leave the entry without one.
+ * Already gone (cancelled in the Binance app, say): placed afresh if still flat.
+ */
+async function rearmStop(symbol, entrySide, oldId, price) {
+  const closeSide = entrySide === 'BUY' ? 'SELL' : 'BUY';
+  const open = await state.client.openAlgoOrders(symbol).catch(() => []);
+  const old = (Array.isArray(open) ? open : (open && open.orders) || []).map(classifyAlgo).find((a) => a.id === oldId);
+  if (!old) {
+    const fresh = (await isFlat(symbol).catch(() => false)) ? await armStop(symbol, entrySide, price) : null;
+    repointStop(oldId, { sl: price, slAlgo: fresh });
+    return;
+  }
+  await state.client.cancelAlgoOrder(oldId).catch(() => {});
+  try {
+    const res = await state.client.newAlgoOrder(stopOrder(symbol, 'sl', closeSide, price));
+    repointStop(oldId, { sl: price, slAlgo: String(res.algoId) });
+  } catch (err) {
+    try {
+      const back = await state.client.newAlgoOrder(stopOrder(symbol, 'sl', closeSide, old.trigger));
+      repointStop(oldId, { slAlgo: String(back.algoId) });
+    } catch {
+      repointStop(oldId, { slAlgo: null });
+      warnNoStop(symbol, old.trigger, err);
+    }
+    throw new Error(friendly(err));
+  }
 }
 
 /** Is the order (or conditional order) a cancel was refused for still working? */
@@ -1281,11 +1440,13 @@ async function cancel(req) {
       await state.client.cancelAlgoOrder(req.id);
       notice('info', t('{symbol} 已取消條件單', { symbol }), symbol);
     } else {
+      const record = (config().pending[state.env] || {})[String(req.id)];
       const res = await state.client.cancelOrder(symbol, req.id);
       setPending(String(req.id), null);
       const at = res && res.price ? ` @ ${Number(res.price)}` : '';
       const sell = res && res.side === 'SELL';
       notice('info', (sell ? t('{symbol} 已取消限價賣', { symbol }) : t('{symbol} 已取消限價買', { symbol })) + at, symbol);
+      if (record && record.slAlgo) await releaseStop(symbol, record.slAlgo);
     }
   } catch (err) {
     // -2011 "Unknown order sent": usually a second press on a line still
@@ -1293,7 +1454,11 @@ async function cancel(req) {
     // filled meanwhile). If it really is gone, the user got what they asked
     // for -- say so plainly instead of showing an alarming error.
     if (err.code === -2011 && !(await stillOpen(symbol, req))) {
-      if (req.kind !== 'algo') setPending(String(req.id), null);
+      if (req.kind !== 'algo') {
+        const record = (config().pending[state.env] || {})[String(req.id)];
+        setPending(String(req.id), null);
+        if (record && record.slAlgo) await releaseStop(symbol, record.slAlgo);
+      }
       notice('info', t('{symbol} 這筆委託已經不在了（已取消或已成交）', { symbol }), symbol);
       return { ok: true, gone: true };
     }
@@ -1385,6 +1550,16 @@ function clearCredentials(env) {
 function setDefaultNotional(value) {
   const n = Math.round(Number(value) * 100) / 100;
   saveConfig({ defaultNotional: Number.isFinite(n) && n > 0 ? n : null });
+  broadcastStatus();
+  return status();
+}
+
+/** What TP/SL watch, and whether Binance's price protection holds them back. New orders only. */
+function setStopOptions({ trigger, priceProtect } = {}) {
+  const patch = {};
+  if (STOP_TRIGGERS.includes(trigger)) patch.stopTrigger = trigger;
+  if (typeof priceProtect === 'boolean') patch.priceProtect = priceProtect;
+  saveConfig(patch);
   broadcastStatus();
   return status();
 }
@@ -1489,6 +1664,7 @@ module.exports = {
   setSymbolLeverage,
   setOneWay,
   setDefaultNotional,
+  setStopOptions,
   onFill,
   paperReset,
   paperSetFees,

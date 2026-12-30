@@ -157,7 +157,12 @@ function fireFill(batch) {
   const name = displayName({ symbol: batch.symbol, market: 'perp' });
   let title;
   let body;
-  if (batch.kind === 'tp' || batch.kind === 'sl') {
+  if (batch.kind === 'nostop') {
+    title = t('{name} · 止損沒有掛上', { name });
+    body = batch.passed
+      ? t('價格已經越過止損價 {price}，倉位目前沒有止損，請到卡片確認', { price: batch.price })
+      : t('倉位目前沒有止損，請到卡片確認');
+  } else if (batch.kind === 'tp' || batch.kind === 'sl') {
     title = batch.kind === 'tp' ? t('{name} · 止盈已觸發', { name }) : t('{name} · 止損已觸發', { name });
     body = t('倉位正在平倉，請到卡片確認');
   } else {

@@ -156,6 +156,39 @@ export class TradeSettings {
       el('div.ts-actions', {}, this.oneWayBtn)
     );
 
+    // ---- TP/SL: what they watch, and Binance's price protection ----
+    const TRIGGER_LABELS = { CONTRACT_PRICE: t('最新價格'), MARK_PRICE: t('標記價格') };
+    const TRIGGER_TIPS = {
+      CONTRACT_PRICE: t('K 線上看到的成交價，跟幣安 App 的預設一樣。碰到就觸發，插針也算'),
+      MARK_PRICE: t('幣安算的參考價（強平也看它），比較平滑，插針時下得比較淺，比較不容易被掃到，但觸發會晚一點'),
+    };
+    this.triggerBtns = new Map(
+      ['CONTRACT_PRICE', 'MARK_PRICE'].map((id) => [
+        id,
+        el('button.sc-seg__btn', {
+          type: 'button',
+          text: TRIGGER_LABELS[id],
+          title: TRIGGER_TIPS[id],
+          onclick: () => this.run(() => api().setStopOptions({ trigger: id })),
+        }),
+      ])
+    );
+    this.protectInput = el('input', { type: 'checkbox' });
+    this.protectInput.addEventListener('change', () => this.run(() => api().setStopOptions({ priceProtect: this.protectInput.checked })));
+    this.stopRow = row(
+      t('止盈止損'),
+      el('div.ts-inline', {}, el('span.ts-unit', { text: t('觸發依據') }), el('div.sc-seg', {}, [...this.triggerBtns.values()])),
+      el('label.ts-check', {}, this.protectInput, el('span', { text: t('價格保護') })),
+      el('div.ts-help', {
+        text: t(
+          '價格保護：最新價格和標記價格差太多時（依幣種 3%～50%，多數 15%），止盈止損不會觸發。可以避免在離譜的插針價成交，但極端行情時止損可能不動。只影響之後新掛的止盈止損。'
+        ),
+      }),
+      el('div.ts-help', {
+        text: t('限價單帶止損、而且還沒有倉位時，止損會跟限價單一起掛到幣安，關掉 TapeCard 也有效。止盈等成交後才掛，TapeCard 要開著（沒開的話，下次打開會補上）。'),
+      })
+    );
+
     this.error = el('div.ts-error', { hidden: true });
 
     this.keyRow = row('API Key', this.keySaved, this.keyForm, this.help);
@@ -170,6 +203,7 @@ export class TradeSettings {
       this.paperRows,
       this.keyRow,
       this.levRowEl,
+      this.stopRow,
       this.oneWayBox,
       this.error
     );
@@ -265,6 +299,11 @@ export class TradeSettings {
     this.dot.className = `ts-dot is-${tone}`;
     this.statusText.textContent = text;
     this.retryBtn.hidden = !key.configured || paper;
+
+    for (const [id, btn] of this.triggerBtns) btn.classList.toggle('is-active', id === s.stopTrigger);
+    this.protectInput.checked = s.priceProtect === true;
+    // The paper account fills TP/SL on the mark, and has no price protection.
+    this.stopRow.hidden = paper;
 
 
     this.oneWayBox.hidden = paper || s.oneWay !== false;

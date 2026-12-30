@@ -682,9 +682,14 @@ export class TradeController {
         items.push({ id: 'liq', price: pos.liq, color: COLORS.liq, dash: [5, 4], axis: true, label: { text: t('強平'), color: COLORS.liq } });
       }
     }
+    // A limit entry's stop already on Binance (armed with the order): with no
+    // position yet it is drawn as the entry's stop, below, not as a second line.
+    const algoIds = new Set(((snap && snap.algos) || []).map((a) => a.id));
+    const armed = new Set(((snap && snap.pending) || []).map((p) => p.slAlgo).filter((id) => id && algoIds.has(id)));
     for (const kind of ['tp', 'sl']) {
       const a = snap && snap[kind];
       if (!a) continue;
+      if (!pos && armed.has(a.id)) continue;
       let value = '';
       if (pos) {
         const pnl = (a.trigger - pos.entry) * pos.amt;
@@ -730,7 +735,19 @@ export class TradeController {
       if (pend) {
         const meta = (which) => ({ kind: 'pending', which, orderId: o.id, side: o.side, entry: o.price });
         if (pend.tp) items.push({ id: `pend-tp:${o.id}`, price: pend.tp, color: COLORS.tp, dash: [2, 4], alpha: 0.6, label: { text: t('止盈・成交後'), color: COLORS.tp, faint: true }, drag: meta('tp') });
-        if (pend.sl) items.push({ id: `pend-sl:${o.id}`, price: pend.sl, color: COLORS.sl, dash: [2, 4], alpha: 0.6, label: { text: t('止損・成交後'), color: COLORS.sl, faint: true }, drag: meta('sl') });
+        const onBinance = armed.has(pend.slAlgo);
+        // With a position, the stop on Binance is the position's own line above.
+        if (pend.sl && !(onBinance && pos)) {
+          items.push({
+            id: `pend-sl:${o.id}`,
+            price: pend.sl,
+            color: COLORS.sl,
+            dash: onBinance ? [6, 4] : [2, 4],
+            alpha: onBinance ? 0.9 : 0.6,
+            label: { text: onBinance ? t('止損・已掛幣安') : t('止損・成交後'), color: COLORS.sl, faint: !onBinance },
+            drag: meta('sl'),
+          });
+        }
       }
     }
     if (this.lock && !this.ticket.isOpen) {

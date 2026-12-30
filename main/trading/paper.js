@@ -511,10 +511,13 @@ async function tickSymbol(symbol, now) {
   }
   if (p.next > 0) state.funding[symbol] = { next: p.next, rate: p.rate };
 
-  // TP/SL on the mark. Stops first if both somehow qualify.
+  // TP/SL on the mark. Stops first if both somehow qualify. Only those with a
+  // position to close yet: a stop put on with a limit entry (before there is a
+  // position) waits for the limit fills below -- price went through the entry
+  // on its way to the stop.
   const rank = (x) => (x.orderType.startsWith('STOP') ? 0 : 1);
-  const due = a.algos.filter((x) => x.symbol === symbol && triggered(x, p.mark)).sort((x, y) => rank(x) - rank(y));
-  for (const algo of due) await fireAlgo(algo, null, now);
+  const due = () => a.algos.filter((x) => x.symbol === symbol && triggered(x, p.mark)).sort((x, y) => rank(x) - rank(y));
+  for (const algo of due().filter((x) => closesPosition(x))) await fireAlgo(algo, null, now);
 
   // Limit orders: filled only by trades printing through their price.
   const orders = a.orders.filter((o) => o.symbol === symbol);
@@ -541,6 +544,14 @@ async function tickSymbol(symbol, now) {
   } else {
     delete state.lastTradeTime[symbol];
   }
+  // Now the entries have filled: the rest fire, or expire with nothing to close.
+  for (const algo of due()) await fireAlgo(algo, null, now);
+}
+
+/** Is there a position this close-position TP/SL would close? */
+function closesPosition(algo) {
+  const pos = acct().positions[algo.symbol];
+  return !!pos && (algo.side === 'SELL') === pos.amt > 0;
 }
 
 /** A limit order and the range trades printed over: fill it if they went through. */
@@ -699,13 +710,19 @@ function replayCandle(c) {
     return algo.orderType.startsWith('STOP') ? Math.max(trig, c.o) : Math.min(trig, c.o);
   };
   const reach = (algo) => (triggered(algo, c.l) || triggered(algo, c.h));
-  const stops = a.algos.filter((x) => x.symbol === c.symbol && x.orderType.startsWith('STOP') && reach(x));
-  for (const s of stops) {
+  const stops = () => a.algos.filter((x) => x.symbol === c.symbol && x.orderType.startsWith('STOP') && reach(x));
+  // Stops on a position first; a stop put on with a limit entry waits for it.
+  for (const s of stops().filter((x) => closesPosition(x))) {
     fireAlgoSync(s, fillAt(s), t);
     did = true;
   }
   for (const o of a.orders.filter((x) => x.symbol === c.symbol && x.time <= c.t)) {
     if (crossLimit(o, c.l, c.h, t)) did = true;
+  }
+  // Then the rest: fire, or expire with nothing to close, as on a live tick.
+  for (const s of stops()) {
+    if (closesPosition(s)) did = true;
+    fireAlgoSync(s, fillAt(s), t);
   }
   // A stop the fills just armed (or one still there) can still fire this minute.
   const pos = a.positions[c.symbol];

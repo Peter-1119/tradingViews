@@ -54,7 +54,7 @@ Safeguards:
 
 ## Keeping state current
 
-PnL is computed from the mark price every second. Positions and orders come by two paths at once: Binance's user data stream, updated the moment a fill happens, and REST polling every 3–12 seconds as a backup, so the display can't freeze on stale data if the stream drops. TP / SL waiting for a limit order to fill are placed when the fill is seen, including fills that happened while the app was closed.
+PnL is computed from the mark price every second. Positions and orders come by two paths at once: Binance's user data stream, updated the moment a fill happens, and REST polling every 3–12 seconds as a backup, so the display can't freeze on stale data if the stream drops. TP / SL waiting for a limit order to fill are placed when the fill is seen, including fills that happened while the app was closed. The stop is the exception: with no position open it goes on Binance with the limit order (`armStop`), and the pending record keeps its `slAlgo`; at the fill only the take profit is placed, and when the order is gone unfilled (cancelled anywhere, or expired) the stop is cancelled if there is no position and no other part of a split order shares it (`releaseStop`). The trigger (`CONTRACT_PRICE` / `MARK_PRICE`) and price protection come from the settings (`stopOrder`).
 
 Fill notifications come from the same updates: a resting order that fills, or a TP / SL that triggers, notifies even with no card on that symbol open; orders that fill the moment they are sent only show in the card.
 

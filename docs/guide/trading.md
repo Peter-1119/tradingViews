@@ -66,7 +66,26 @@ PnL is computed from the mark price every second. Positions and orders arrive bo
 
 ### TP / SL
 
-Triggered by the **mark price** and closing the whole position (Binance's conditional orders). On a limit order they are placed **after it fills**; fills that happen while the app is closed get their TP / SL the next time it opens. Edit them with "TP/SL" on the position bar; clear a field to cancel it.
+They close the whole position (Binance's conditional orders), at market once triggered. **Settings → Trading → TP/SL** chooses:
+
+| Setting | Options | What it does |
+|---|---|---|
+| Trigger on | **Last price** (default) | The traded price the candles show, the Binance app's default. Fires as soon as it is touched, wicks included |
+| | Mark price | Binance's reference price (liquidation uses it too). Smoother: wicks reach less far, so it is harder to stop out on one, but it fires a little later |
+| Price protection | Off (default) / on | When on, TP/SL **do not fire** while the last price and the mark price are too far apart (3%–50% by symbol, 15% for most). It keeps them from filling at a freak wick, but in an extreme move a stop may not go off |
+
+The settings apply to TP/SL placed from then on; those already working are left as they are.
+
+**TP/SL on a limit order:**
+
+- **The stop goes on Binance with the order** (when no position is open). Price has to trade through the order before it can reach the stop, so by the time the stop triggers the position is there; and as it closes the whole position, a part fill is covered too. It works with TapeCard, or the computer, off. The chart labels it "Stop · on Binance"; drag it to move it (cancelled and placed again, and put back where it was if the new price is refused).
+- **The take profit goes on once the order fills**, which needs TapeCard open; fills that happen while it is closed get their take profit the next time it opens. Placed ahead, it would be used up if price reached it before the order filled.
+- With a position already open, the order's stop still waits for the fill: placed ahead, it would apply to that position before the order had filled. A notice says so.
+- The Binance API has no conditional order that arms on another order's fill (the TP/SL the Binance app attaches to a limit order is not in the API), hence the above.
+- Cancelling the order in TapeCard cancels its stop. Cancelled in the Binance app, the stop is cancelled when TapeCard next sees it; open a position the same way before then and that stop applies to it.
+- **When a stop cannot be placed** (price already past it after the fill, say), the card and a desktop notification both warn "stop not placed". TapeCard does not close the position for you; press Close if you want out.
+
+Edit them with "TP/SL" on the position bar; clear a field to cancel it.
 
 ### Drag to reprice
 
