@@ -28,6 +28,7 @@
  */
 
 import { splitSymbol, okxInstId } from '../liquidations.js';
+import { fetchJson } from './fetch-json.js';
 
 const BYBIT = 'https://api.bybit.com';
 const OKX = 'https://www.okx.com';
@@ -41,16 +42,10 @@ const MAX_PAGES = 60;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function getJson(url) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) throw new Error(`${res.status} ${url.split('?')[0]}`);
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-  }
+function getJson(url) {
+  const host = String(url).replace(/^https?:\/\//, '').split('/')[0];
+  const venue = /okx/.test(host) ? 'OKX' : /bybit/.test(host) ? 'Bybit' : /binance/.test(host) ? 'Binance' : host;
+  return fetchJson(url, { venue, timeoutMs: TIMEOUT_MS });
 }
 
 const num = (x) => Number(x);

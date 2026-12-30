@@ -35,6 +35,38 @@ const paper = require('./trading/paper');
 const secureDns = require('./secure-dns');
 const drawingFile = require('./drawing-file');
 const replay = require('./replay');
+const logger = require('./logger');
+
+/*
+ * Errors nobody handled, into the log with their stacks (logger.js redacts
+ * keys). A monitor, so Electron still deals with an uncaught exception as it
+ * would have; this only makes sure it is written down.
+ */
+process.on('uncaughtExceptionMonitor', (err, origin) => {
+  logger.error('main', `uncaught ${origin}: ${err && err.message}`, err && err.stack);
+});
+process.on('unhandledRejection', (reason) => {
+  logger.error('main', `unhandled rejection: ${(reason && reason.message) || reason}`, reason && reason.stack);
+});
+app.on('render-process-gone', (_e, wc, details) => {
+  logger.error('renderer', `a window's process ended: ${details.reason} (exit ${details.exitCode}) ${wc && !wc.isDestroyed() ? wc.getURL() : ''}`);
+});
+app.on('child-process-gone', (_e, details) => {
+  logger.error('main', `child process ended: ${details.type} ${details.reason} (exit ${details.exitCode})`);
+});
+/*
+ * From the windows: what nothing caught ("Uncaught ...") and the errors that
+ * are bugs, not the network (TypeError and the like). A failed request is
+ * already logged by main, by kind; the card's own note of it is not repeated.
+ */
+const RENDERER_BUG = /^Uncaught\b|\b(TypeError|ReferenceError|RangeError|SyntaxError)\b/;
+app.on('web-contents-created', (_e, wc) => {
+  wc.on('console-message', (event) => {
+    const { level, message, lineNumber, sourceId } = event;
+    if (level !== 'error' || !RENDERER_BUG.test(String(message))) return;
+    logger.error('renderer', String(message).split('\n')[0], `${String(message)}\n(at ${sourceId}:${lineNumber})`);
+  });
+});
 
 // A resting order filled or a TP/SL went off: say so on the desktop too.
 trading.onFill((batch) => alerts.fireFill(batch));
@@ -89,7 +121,9 @@ function hubRequest(market, method, args, timeoutMs = 20000) {
     const reqId = randomUUID();
     const timer = setTimeout(() => {
       pendingHubRequests.delete(reqId);
-      reject(new Error(`datafeed request timed out: ${method}`));
+      const err = new Error(t('資料請求逾時（{s} 秒沒有回應）：{method}', { s: timeoutMs / 1000, method }));
+      err.kind = 'timeout';
+      reject(err);
     }, timeoutMs);
 
     pendingHubRequests.set(reqId, { resolve, reject, timer });
@@ -164,13 +198,13 @@ ipcMain.on('hub:alert-state', (_event, state) => alerts.setState(state));
 ipcMain.handle('alerts:states', () => alerts.getStates());
 ipcMain.on('alerts:ack', (event) => windows.stopFlash(windows.windowFromEvent(event)));
 
-ipcMain.on('hub:response', (_event, { reqId, ok, data, error }) => {
+ipcMain.on('hub:response', (_event, { reqId, ok, data, error, kind, status, stack }) => {
   const pending = pendingHubRequests.get(reqId);
   if (!pending) return;
   clearTimeout(pending.timer);
   pendingHubRequests.delete(reqId);
   if (ok) pending.resolve(data);
-  else pending.reject(new Error(error || 'datafeed error'));
+  else pending.reject(Object.assign(new Error(error || 'datafeed error'), { kind: kind || 'unknown', status, hubStack: stack }));
 });
 
 /** Hub -> card routing. `ownerId === null` means broadcast (e.g. link status). */
@@ -734,9 +768,50 @@ ipcMain.handle('datafeed:call', async (_event, { market, method, args } = {}) =>
     'getStatus',
     'counterpart',
   ];
-  if (!ALLOWED.includes(method)) throw new Error(`unknown datafeed method: ${method}`);
-  return hubRequest(store.pickMarket(market), method, args || []);
+  // Answered as {ok, data} or {ok: false, error, kind} (preload turns the
+  // latter back into a thrown Error): a rejected handler would have Electron
+  // print its own "Error occurred in handler" with a stack for every failed
+  // request, and this logs each kind of failure its own way instead.
+  if (!ALLOWED.includes(method)) {
+    logger.error('feed', `unknown datafeed method: ${method}`);
+    return { ok: false, error: `unknown datafeed method: ${method}`, kind: 'unknown' };
+  }
+  try {
+    return { ok: true, data: await hubRequest(store.pickMarket(market), method, args || []) };
+  } catch (err) {
+    logFeedError(method, err);
+    return { ok: false, error: err.message, kind: err.kind || 'unknown', status: err.status };
+  }
 });
+
+/**
+ * A failed market-data request, logged by what went wrong. The network ones
+ * (an exchange slow or unreachable, a rate limit) are warnings, and repeats
+ * within a minute are counted, not written; an IP ban is an error; anything
+ * without a known kind is a bug and goes with its stack.
+ */
+function logFeedError(method, err) {
+  const what = `${method}: ${err.message}`;
+  switch (err.kind) {
+    case 'timeout':
+    case 'network':
+    case 'server':
+      logger.warn('feed', what);
+      break;
+    case 'rate-limit':
+      logger.warn('feed', `${what} -- too many requests; the exchange asks to back off`);
+      break;
+    case 'banned':
+      logger.error('feed', `${what} -- the exchange has blocked this IP for a while`);
+      break;
+    case 'http':
+    case 'bad-response':
+      logger.warn('feed', what);
+      break;
+    default:
+      logger.error('feed', `unexpected error in ${what}`, err.hubStack || err.stack);
+  }
+}
 
 /*
  * OKX's open-interest history, for the hub. The endpoint sends no CORS
@@ -753,10 +828,26 @@ ipcMain.handle('hub:okx-oi', async (_event, { instId, end } = {}) => {
     `?instId=${instId}&period=5m&limit=100&end=${endMs}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
+  // {ok, data} or {ok: false, error, kind}, as datafeed:call: preload rethrows.
+  const fail = (kind, error) => {
+    logger.warn('feed', `OKX open interest: ${error}`);
+    return { ok: false, kind, error };
+  };
   try {
-    const res = await net.fetch(url, { signal: controller.signal });
-    if (!res.ok) throw new Error(`OKX ${res.status}`);
-    return await res.json();
+    let res;
+    try {
+      res = await net.fetch(url, { signal: controller.signal });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return fail('timeout', t('OKX 請求逾時（15 秒沒有回應）：{path}', { path: '/api/v5/rubik/stat/contracts/open-interest-history' }));
+      return fail('network', t('無法連線到 OKX：{error}', { error: (err && err.message) || String(err) }));
+    }
+    if (res.status === 429) return fail('rate-limit', t('OKX 請求太頻繁，暫時被限制（429）'));
+    if (!res.ok) return fail(res.status >= 500 ? 'server' : 'http', `OKX ${res.status}`);
+    try {
+      return { ok: true, data: await res.json() };
+    } catch {
+      return fail('bad-response', t('OKX 回傳的資料無法解析'));
+    }
   } finally {
     clearTimeout(timer);
   }
@@ -874,10 +965,10 @@ app.on('browser-window-created', (_event, win) => {
       console.log(`[renderer:${wcId}] ${message}  (${source}:${line})`);
     });
     win.webContents.on('did-fail-load', (_e, code, desc, url) => {
-      console.error(`[renderer:${wcId}] load failed ${code} ${desc} ${url}`);
+      logger.error('renderer', `window ${wcId} failed to load: ${code} ${desc} ${url}`);
     });
     win.webContents.on('preload-error', (_e, preloadPath, error) => {
-      console.error(`[renderer:${wcId}] preload error ${preloadPath}`, error);
+      logger.error('renderer', `window ${wcId} preload error ${preloadPath}: ${error && error.message}`, error && error.stack);
     });
   }
 

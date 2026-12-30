@@ -18,6 +18,7 @@
 import { DataProvider, STATUS, intervalToMs } from './provider.js';
 import { FootprintCollector } from './footprint-collector.js';
 import { SweepCollector } from './sweep-collector.js';
+import { fetchJson } from './fetch-json.js';
 import { BookFeed } from './order-book.js';
 import { LS_PERIOD_MS } from '../long-short.js';
 
@@ -332,18 +333,7 @@ export class BinanceProvider extends DataProvider {
   /* ----------------------------------------------------------------- REST */
 
   async fetchJson(path, { timeoutMs = 15000, base = this.config.rest } = {}) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${base}${path}`, { signal: controller.signal });
-      if (!res.ok) {
-        const body = await res.text().catch(() => '');
-        throw new Error(`Binance ${res.status} ${path} ${body.slice(0, 160)}`);
-      }
-      return await res.json();
-    } finally {
-      clearTimeout(timer);
-    }
+    return fetchJson(`${base}${path}`, { venue: 'Binance', timeoutMs });
   }
 
   async getHistory(symbol, interval, limit = 500) {

@@ -21,7 +21,7 @@ const noop = () => {};
 globalThis.window = {
   stockcard: {
     datafeed: new Proxy(
-      { subscribe: noop, unsubscribe: noop, call: async () => null },
+      { subscribe: noop, unsubscribe: noop, call: async () => ({ ok: true, data: null }) },
       {
         get(target, prop) {
           if (prop in target) return target[prop];

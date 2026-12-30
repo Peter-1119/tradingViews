@@ -20,6 +20,7 @@ import { PriceAlertMonitor } from './price-alert-monitor.js';
 import { LiquidationFeed } from './datafeed/liquidation-feed.js';
 import { CoinbaseFeed } from './datafeed/coinbase-feed.js';
 import { venueHistory } from './datafeed/venue-history.js';
+import { unwrap } from './datafeed/fetch-json.js';
 import { flowBaseline } from './gauge.js';
 
 const hub = window.stockcardHub;
@@ -250,7 +251,7 @@ hub.onRequest(async ({ reqId, market, method, args = [] }) => {
     } else if (method === 'coinbaseCandles') {
       data = await coinbase.getCandles(...args);
     } else if (method === 'venueHistory') {
-      data = await venueHistory(...args, { okxOi: (instId, end) => hub.okxOpenInterest(instId, end) });
+      data = await venueHistory(...args, { okxOi: (instId, end) => hub.okxOpenInterest(instId, end).then(unwrap) });
     } else {
       const provider = feed(market);
       if (typeof provider[method] !== 'function') {
@@ -260,7 +261,16 @@ hub.onRequest(async ({ reqId, market, method, args = [] }) => {
     }
     hub.respond({ reqId, ok: true, data });
   } catch (err) {
-    hub.respond({ reqId, ok: false, error: err && err.message ? err.message : String(err) });
+    // The kind (fetch-json.js) tells main how to log it; without one it is a
+    // bug, not the network, and the stack goes along for the log.
+    hub.respond({
+      reqId,
+      ok: false,
+      error: err && err.message ? err.message : String(err),
+      kind: (err && err.kind) || 'unknown',
+      status: err && err.status,
+      stack: err && !err.kind && err.stack ? String(err.stack) : undefined,
+    });
   }
 });
 

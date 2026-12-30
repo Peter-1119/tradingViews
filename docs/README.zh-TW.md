@@ -42,6 +42,7 @@
 | 頁面 | 內容 |
 | --- | --- |
 | [卡片消失排查](troubleshooting/vanishing-cards.zh-TW.md) | 目前遇過卡片消失的每一種情況、怎麼判斷、怎麼修 |
+| [錯誤紀錄（log）](troubleshooting/error-log.zh-TW.md) | log 檔在哪裡、每種錯誤是什麼意思、為什麼不會有金鑰 |
 
 ## 給貢獻者
 

@@ -1325,5 +1325,17 @@
   "{symbol} 止損沒有掛上：價格已經越過止損價 {price}，這個倉位目前沒有止損。需要的話請按「平倉」": "{symbol} stop not placed: price is already past the stop at {price}, and the position has no stop. Press Close if you want out",
   "{symbol} 止損沒有掛上（{error}），這個倉位目前沒有止損。需要的話請按「平倉」": "{symbol} stop not placed ({error}); the position has no stop. Press Close if you want out",
   "，止損 {price} 已掛在幣安": ", stop at {price} placed on Binance",
-  "。已有倉位，止損會在成交後才設定（TapeCard 要開著）": ". A position is open, so the stop goes on when it fills (TapeCard must be open)"
+  "。已有倉位，止損會在成交後才設定（TapeCard 要開著）": ". A position is open, so the stop goes on when it fills (TapeCard must be open)",
+  "{venue} 請求逾時（{s} 秒沒有回應）：{path}": "{venue} request timed out (no answer in {s} s): {path}",
+  "無法連線到 {venue}：{path}（{error}）": "Cannot reach {venue}: {path} ({error})",
+  "{venue} 請求太頻繁，暫時被限制（429）：{path}": "Too many requests to {venue}, limited for now (429): {path}",
+  "{venue} 暫時封鎖了這個 IP（418），請稍後再試：{path}": "{venue} has blocked this IP for a while (418); try again later: {path}",
+  "{venue} 伺服器錯誤（{status}）：{path}": "{venue} server error ({status}): {path}",
+  "{venue} 回應錯誤（{status}）：{path} {body}": "{venue} refused the request ({status}): {path} {body}",
+  "{venue} 回傳的資料無法解析：{path}": "{venue} sent an answer that could not be read: {path}",
+  "資料請求逾時（{s} 秒沒有回應）：{method}": "Data request timed out (no answer in {s} s): {method}",
+  "OKX 請求逾時（15 秒沒有回應）：{path}": "OKX request timed out (no answer in 15 s): {path}",
+  "無法連線到 OKX：{error}": "Cannot reach OKX: {error}",
+  "OKX 請求太頻繁，暫時被限制（429）": "Too many requests to OKX, limited for now (429)",
+  "OKX 回傳的資料無法解析": "OKX sent an answer that could not be read"
 }

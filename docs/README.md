@@ -42,6 +42,7 @@ Why the app is built the way it is, for anyone changing it.
 | Page | What's in it |
 | --- | --- |
 | [Vanishing cards](troubleshooting/vanishing-cards.md) | Every way a card has disappeared so far, how to tell which, and how to fix it |
+| [The error log](troubleshooting/error-log.md) | Where the log is, what each kind of failure means, and why no key is ever in it |
 
 ## For contributors
 

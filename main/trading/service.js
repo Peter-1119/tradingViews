@@ -31,7 +31,8 @@ const { randomUUID } = require('crypto');
 const store = require('../store');
 const vault = require('./vault');
 const rules = require('./rules');
-const { FuturesClient, friendly } = require('./client');
+const { FuturesClient, BinanceError, friendly } = require('./client');
+const logger = require('../logger');
 const { UserStream } = require('./stream');
 const paper = require('./paper');
 const { t } = require('../i18n');
@@ -123,8 +124,48 @@ function broadcastStatus() {
 }
 
 function notice(level, text, symbol = null) {
-  console.log(`[trading] ${level}: ${text}${symbol ? ` (${symbol})` : ''}`);
+  const line = `${text}${symbol ? ` (${symbol})` : ''}`;
+  // What the card says goes to the log too; an error or a warning to the file.
+  if (level === 'error') logger.error('trading', line);
+  else if (level === 'warn') logger.warn('trading', line);
+  else console.log(`[trading] ${level}: ${line}`);
   for (const wc of allWatchers()) send(wc, 'trading:notice', { level, text, symbol, at: Date.now() });
+}
+
+/**
+ * A background trading request failed (a refresh, a guard): logged by what
+ * went wrong. Binance slow or unreachable is a warning, and repeats within a
+ * minute are counted rather than written; Binance refusing with a code is a
+ * warning with the code; an IP ban an error; anything that is not a
+ * BinanceError at all is a bug, with its stack. The request's query (with
+ * its signature) is never on the error -- only the path.
+ */
+function logTradingError(what, symbol, err) {
+  const where = `${what} ${symbol || ''}`.trim();
+  if (!(err instanceof BinanceError)) {
+    logger.error('trading', `unexpected error in ${where}: ${(err && err.message) || err}`, err && err.stack);
+    return;
+  }
+  const path = err.path ? ` ${err.path}` : '';
+  switch (err.kind) {
+    case 'timeout':
+      logger.warn('trading', `${where} failed: Binance did not answer within 10 s${path}`);
+      break;
+    case 'network':
+      logger.warn('trading', `${where} failed: no connection to Binance (${err.causeCode || err.message})${path}`);
+      break;
+    case 'rate-limit':
+      logger.warn('trading', `${where} failed: too many requests (429), Binance asks to back off${path}`);
+      break;
+    case 'banned':
+      logger.error('trading', `${where} failed: Binance has blocked this IP for a while (418)${path}`);
+      break;
+    case 'server':
+      logger.warn('trading', `${where} failed: Binance server error (${err.status})${path}`);
+      break;
+    default:
+      logger.warn('trading', `${where} failed: ${friendly(err)} [HTTP ${err.status}]${path}`);
+  }
 }
 
 /* ------------------------------------------------------- fill alerts */
@@ -296,6 +337,7 @@ async function connect() {
     } catch (err) {
       state.connection = 'error';
       state.error = friendly(err);
+      logTradingError('connect', '', err);
       broadcastStatus();
       return false;
     } finally {
@@ -377,8 +419,8 @@ async function refreshAccount() {
   try {
     state.account = await state.client.account();
     broadcastStatus();
-  } catch {
-    /* next tick */
+  } catch (err) {
+    logTradingError('account refresh', '', err); // tried again next tick
   }
 }
 
@@ -471,7 +513,7 @@ async function refreshSymbol(symbol) {
     await guardReversals(symbol, snap);
     await settlePending(symbol, snap);
   } catch (err) {
-    console.warn(`[trading] refresh ${symbol} failed: ${friendly(err)}`);
+    logTradingError('refresh', symbol, err);
   }
 }
 
@@ -504,7 +546,8 @@ async function settlePending(symbol, snap) {
     let order;
     try {
       order = await state.client.getOrder(symbol, p.orderId);
-    } catch {
+    } catch (err) {
+      logTradingError('order check', symbol, err); // tried again next refresh
       continue;
     }
     const filled = Number(order.executedQty) > 0;
@@ -608,7 +651,7 @@ async function upgradeStop(symbol, algoId) {
   try {
     await state.client.newAlgoOrder(stopOrder(symbol, 'sl', old.side, old.trigger));
   } catch (err) {
-    console.warn(`[trading] stop upgrade ${symbol} failed: ${friendly(err)}`);
+    logTradingError('stop upgrade', symbol, err);
     return;
   }
   await state.client.cancelAlgoOrder(algoId).catch(() => {});
@@ -624,15 +667,16 @@ async function releaseStop(symbol, algoId) {
   let flat;
   try {
     flat = await isFlat(symbol);
-  } catch {
+  } catch (err) {
+    logTradingError('stop release', symbol, err);
     return;
   }
   if (!flat) return;
   try {
     await state.client.cancelAlgoOrder(algoId);
     notice('info', t('{symbol} 限價單已不在，預先掛在幣安的止損也一併取消', { symbol }), symbol);
-  } catch {
-    /* already gone */
+  } catch (err) {
+    if (err.code !== -2011) logTradingError('cancel', symbol, err); // -2011: already gone
   }
   queueRefresh(symbol, 200);
 }
@@ -671,8 +715,8 @@ async function clearStale(symbol, side) {
     try {
       await state.client.cancelAlgoOrder(a.id);
       n++;
-    } catch {
-      /* already gone */
+    } catch (err) {
+      if (err.code !== -2011) logTradingError('cancel', symbol, err); // -2011: already gone
     }
   }
   for (const o of orders || []) {
@@ -680,8 +724,8 @@ async function clearStale(symbol, side) {
     try {
       await state.client.cancelOrder(symbol, o.orderId);
       n++;
-    } catch {
-      /* already gone */
+    } catch (err) {
+      if (err.code !== -2011) logTradingError('cancel', symbol, err); // -2011: already gone
     }
   }
   if (n) notice('info', t('{symbol} 已取消原倉位的 {n} 筆止盈止損／減倉單', { symbol, n }), symbol);
@@ -731,7 +775,7 @@ async function guardReversals(symbol, snap) {
       );
       queueRefresh(symbol, 200);
     } catch (err) {
-      console.warn(`[trading] reversal guard ${symbol} failed: ${friendly(err)}`);
+      logTradingError('reversal guard', symbol, err);
     }
   }
 }

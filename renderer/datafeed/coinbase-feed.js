@@ -21,6 +21,7 @@
  * twenty seconds, most of it waiting on the network.
  */
 
+import { fetchJson } from './fetch-json.js';
 import { CB_REST, CB_WS, CANDLES_PER_PAGE, parseMatch, parseTrade, parseCandles, addTrade, rollUp, productFor, tradingProducts } from '../coinbase.js';
 
 const BACKFILL_MS = 3 * 3600_000;
@@ -91,15 +92,7 @@ export class CoinbaseFeed {
 
   async get(queue, path) {
     return queue.run(async () => {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-      try {
-        const res = await fetch(`${CB_REST}${path}`, { cache: 'no-store', signal: controller.signal });
-        if (!res.ok) throw new Error(`Coinbase ${res.status} for ${path.split('?')[0]}`);
-        return await res.json();
-      } finally {
-        clearTimeout(timer);
-      }
+      return fetchJson(`${CB_REST}${path}`, { venue: 'Coinbase', timeoutMs: TIMEOUT_MS, init: { cache: 'no-store' } });
     });
   }
 

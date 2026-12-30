@@ -33,6 +33,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const E = require('./paper-engine');
 const rules = require('./rules');
+const logger = require('../logger');
 const { BinanceError } = require('./client');
 const { t } = require('../i18n');
 
@@ -97,7 +98,7 @@ function flush() {
     fs.writeFileSync(tmp, JSON.stringify(state.acct));
     fs.renameSync(tmp, state.file);
   } catch (err) {
-    console.warn(`[paper] save failed: ${err.message}`);
+    logger.error('paper', `save failed: ${err.message}`, err.stack);
   }
 }
 
@@ -492,7 +493,8 @@ async function tick() {
     acct().lastTick = now;
   } catch (err) {
     // A failed fetch: the next tick tries again; a long outage is replayed.
-    if (!/fetch failed|ECONN|ETIMEDOUT|ENOTFOUND/.test(String(err && err.message))) console.warn(`[paper] tick: ${err.message}`);
+    if (/fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|abort/i.test(String(err && err.message))) logger.warn('paper', `tick: Binance unreachable (${err.message}); tried again next tick`);
+    else logger.error('paper', `tick: ${err && err.message}`, err && err.stack);
   } finally {
     state.ticking = false;
   }
@@ -672,7 +674,7 @@ async function catchUp() {
       for (const c of candles) if (c.t + 60e3 <= now) events.push({ kind: 'candle', t: c.t, c });
       for (const f of await fundingHistory(s, from + 1, now)) events.push({ kind: 'funding', t: f.t, f });
     } catch (err) {
-      console.warn(`[paper] replay ${s} failed: ${err.message}`);
+      logger.warn('paper', `replay ${s} failed: ${err.message}`);
     }
   }
   // Funding at a minute's start settles before that minute trades.

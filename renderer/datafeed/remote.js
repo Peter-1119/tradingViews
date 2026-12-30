@@ -12,6 +12,7 @@
  */
 
 import { DataProvider, STATUS } from './provider.js';
+import { unwrap } from './fetch-json.js';
 
 export const MARKET_IDS = ['spot', 'perp'];
 
@@ -65,7 +66,7 @@ export class RemoteProvider extends DataProvider {
   }
 
   call(method, args) {
-    return this.bridge.call(this.market, method, args);
+    return this.bridge.call(this.market, method, args).then(unwrap);
   }
 
   getHistory(symbol, interval, limit = 500) {

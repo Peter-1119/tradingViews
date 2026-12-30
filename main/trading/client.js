@@ -29,12 +29,21 @@ const RECV_WINDOW = 5000;
 const TIMEOUT_MS = 10000;
 
 class BinanceError extends Error {
-  constructor({ status, code, msg, unknown = false }) {
+  /**
+   * `kind` says what went wrong, for the log: timeout, network, rate-limit,
+   * banned, server, or exchange (Binance answered with an error code).
+   * `path` is the endpoint alone: the query string carries the signature and
+   * is never kept on an error.
+   */
+  constructor({ status, code, msg, unknown = false, kind = 'exchange', path = '', cause = '' }) {
     super(msg || `HTTP ${status}`);
     this.status = status;
     this.code = code;
     // A 503 "unknown error" means the request may or may not have executed.
     this.unknown = unknown;
+    this.kind = kind;
+    this.path = path;
+    this.causeCode = cause;
   }
 }
 
@@ -129,11 +138,18 @@ class FuturesClient {
     try {
       res = await fetch(url, { method, headers, signal: controller.signal });
     } catch (err) {
+      const timeout = err.name === 'AbortError';
+      // Node's fetch says only "fetch failed"; the reason (ECONNRESET,
+      // UND_ERR_CONNECT_TIMEOUT, ENOTFOUND...) is on its cause.
+      const cause = (err.cause && (err.cause.code || err.cause.message)) || '';
       throw new BinanceError({
         status: 0,
-        msg: err.name === 'AbortError' ? t('連線逾時') : t('無法連線到幣安：{error}', { error: err.message }),
+        msg: timeout ? t('連線逾時') : t('無法連線到幣安：{error}', { error: cause || err.message }),
         // A timed-out order may still have reached the matching engine.
         unknown: method !== 'GET',
+        kind: timeout ? 'timeout' : 'network',
+        path,
+        cause,
       });
     } finally {
       clearTimeout(timer);
@@ -151,6 +167,8 @@ class FuturesClient {
         code: body && body.code,
         msg: (body && body.msg) || text.slice(0, 200) || `HTTP ${res.status}`,
         unknown: res.status === 503 && /unknown/i.test(text),
+        kind: res.status === 429 ? 'rate-limit' : res.status === 418 ? 'banned' : res.status >= 500 ? 'server' : 'exchange',
+        path,
       });
       // Clock drift: resync once and retry -- safe, the request was rejected.
       if (signed && err.code === -1021 && !retried) {

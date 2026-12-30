@@ -113,6 +113,8 @@ const api = {
 
   /* ------------------------------------------------------- datafeed */
   datafeed: {
+    // Answers {ok, data} or {ok: false, error, kind}. Unwrapped on the page
+    // side (remote.js): an Error thrown across the bridge loses its kind.
     call: (market, method, args) => ipcRenderer.invoke('datafeed:call', { market, method, args }),
     subscribe: (subId, market, symbol, interval) =>
       ipcRenderer.send('datafeed:subscribe', { subId, market, symbol, interval }),
@@ -207,6 +209,7 @@ const hubApi = {
   onRequest: (cb) => on('hub:request', cb),
   respond: (payload) => ipcRenderer.send('hub:response', payload),
   /** OKX's 5m open-interest history page ending at `end` (ms), fetched by main. */
+  /** {ok, data} or {ok: false, error, kind}, unwrapped in hub.js. */
   okxOpenInterest: (instId, end) => ipcRenderer.invoke('hub:okx-oi', { instId, end }),
   onSubscribe: (cb) => on('hub:subscribe', cb),
   onUnsubscribe: (cb) => on('hub:unsubscribe', cb),
