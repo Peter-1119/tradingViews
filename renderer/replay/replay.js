@@ -25,6 +25,8 @@ import { Drawings } from './drawings.js';
 import { History } from './history.js';
 import { Journal } from './journal.js';
 import { icon } from '../ui/toolbar.js';
+import { installInWindowPopups } from '../ui/in-window-popups.js';
+installInWindowPopups();
 
 const DAY = 86400;
 /** Older history fetched at a time, as the charts are scrolled back to it. */

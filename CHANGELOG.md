@@ -6,6 +6,7 @@ What changed, newest first, grouped by when it landed. The app has not been vers
 
 ## Unreleased
 
+- **Dropdown lists, colour pickers and tooltips are no longer hidden behind cards**: all three were separate Windows popups that opened *behind* an always-on-top card, so the nested opens' width list could not be clicked, the colour picker showed half, and hovering a button showed no tooltip. They are now drawn inside the window, opening upwards or scrolling when near an edge. Colours are picked from swatches or typed as a hex code (`#ff8a00`). Applies to cards, the board, the replay, the journal and the guide.
 - **An error log**: errors and warnings go to `%APPDATA%\stock-card\logs\tapecard.log` and the terminal, by kind: timeout, no connection, server error, too many requests, IP blocked, refused by the exchange, unreadable answer. Errors nothing handled and errors in the code itself (TypeError and the like) come with their stack. The same message within a minute is written once, with a count, so an outage does not flood it. **No API key, secret, private key or request signature is ever written**: trading errors keep only the path, and everything is filtered again on its way in. See [The error log](docs/troubleshooting/error-log.md).
 - **Timeouts say so**: "signal is aborted without reason" is now "Binance request timed out (no answer in 15 s): /fapi/v1/klines", and a lost connection gives its reason code (`ECONNRESET`, say). The terminal no longer prints Electron's "Error occurred in handler" and a stack for every failed request.
 

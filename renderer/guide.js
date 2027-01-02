@@ -13,6 +13,8 @@
 
 import { el } from './util.js';
 import { t } from './i18n.js';
+import { installInWindowPopups } from './ui/in-window-popups.js';
+installInWindowPopups();
 
 document.title = t('快捷鍵與提示');
 

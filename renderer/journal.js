@@ -12,6 +12,8 @@
 import { el } from './util.js';
 import { t } from './i18n.js';
 import { createChart, BaselineSeries } from './vendor/lightweight-charts.mjs';
+import { installInWindowPopups } from './ui/in-window-popups.js';
+installInWindowPopups();
 
 const api = () => window.stockcard.trading;
 

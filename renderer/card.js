@@ -6,6 +6,8 @@ import { CardView } from './cardview.js';
 import { t } from './i18n.js';
 import { getProvider } from './datafeed/remote.js';
 import { el, createPatchQueue } from './util.js';
+import { installInWindowPopups } from './ui/in-window-popups.js';
+installInWindowPopups();
 
 const api = window.stockcard;
 const root = document.getElementById('root');
